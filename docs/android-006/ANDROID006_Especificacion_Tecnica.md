@@ -27,7 +27,7 @@ Nueva entidad candidata:
 - availableSeats: disponibilidad de esa salida.
 - status: estado operativo.
 
-Restriccion candidata:
+Restriccion candidata NO RATIFICADA:
 UNIQUE(routeId, serviceDate, departureLocalTime)
 
 Debe revisarse si una ruta admite mas de una salida
@@ -45,9 +45,9 @@ Relacion candidata:
 Se permite solamente una reserva activa por:
 (ownerUserId, tripInstanceId).
 
-Estados activos candidatos:
-- CONFIRMED
-- PENDING
+Estados de reserva remota v0.2: CONFIRMED y CANCELLED.
+Estados locales separados: PENDING_SYNC y RESULT_UNKNOWN.
+Retencion PENDING remota: pendiente de decision.
 
 La restriccion debe considerar solo estados activos,
 por ejemplo mediante indice unico parcial de SQLite.
@@ -142,6 +142,82 @@ El Backend sera la autoridad final en la integracion real.
 
 ANDROID-005 permanece separado.
 No modificar reservas #11 y #12.
-Sin implementacion, migracion, despliegue, commit, push,
-PR, merge ni modificacion del AAB firmado.
+Solo se autorizan commit, push, PR Draft y CI documentales.
+Sin implementacion, migracion, merge, despliegue ni AAB firmado.
 Presupuesto adicional: 0 MXN.
+
+## 12. Revision documental 839-EM.2 - estados y salidas
+
+Estado: propuesta sujeta a conciliacion contractual.
+Referencia: BACKEND-RECURRENT-05 v0.2 y BYRON-001.
+No implica implementacion ni aprobacion del Gate SDD-1.
+
+### Estados y solicitudes
+
+En modalidad conectada, el contrato v0.2 contempla reservas
+CONFIRMED y CANCELLED.
+
+PENDING_SYNC y RESULT_UNKNOWN son estados locales de una
+intencion de sincronizacion, no reservas confirmadas.
+
+SeatRequest debe modelarse separadamente de Booking.
+Su ciclo de vida y relacion con reservas requieren conciliacion.
+
+No se implementara retencion temporal de asientos ni un estado
+PENDING remoto sin decision de negocio de DaRa y revision de Byron.
+
+La unicidad de reservas activas se define por pasajero y
+tripInstanceId. El conjunto definitivo de estados activos y
+su mecanismo de persistencia requieren ratificacion.
+Una reserva cancelada no bloquea una nueva reserva valida.
+
+### Salidas con horarios coincidentes
+
+UNIQUE(routeId, serviceDate, departureLocalTime) es una
+alternativa candidata, NO una restriccion aprobada.
+
+Antes de definir un indice se debe acordar:
+- Si una publicacion admite dos salidas a la misma hora.
+- Si vehiculo, conductor u otro atributo distingue salidas.
+- El identificador persistente de cada ocurrencia.
+- La estrategia de generacion de salidas recurrentes.
+- El comportamiento ante cambios de zona y horario.
+
+La identidad estable de TripInstance no dependera de
+etiquetas visuales como "Hoy".
+
+### Concurrencia e idempotencia
+
+Backend sera la fuente de verdad en modalidad conectada.
+Crear o cancelar una reserva requiere atomicidad,
+unicidad y control de capacidad independiente por salida.
+
+Una cancelacion repetida no devolvera lugares dos veces.
+Un duplicado rechazado no descontara disponibilidad.
+
+La intencion local debera conservar Idempotency-Key,
+cuenta, recurso, metodo, payload y expectedVersion cuando
+corresponda, sin almacenar credenciales.
+
+Ante RESULT_UNKNOWN no se mostrara CONFIRMED ni se
+generara una clave nueva para reintentar a ciegas.
+La reconciliacion, retencion y expiracion estan pendientes.
+
+Un conflicto de expectedVersion requiere recargar datos
+autoritativos y resolver el cambio con el usuario.
+No se sobrescribira silenciosamente una version nueva.
+
+### Preservacion historica
+
+Las reservas #11 y #12 no se eliminan, reasignan ni
+modifican. No reciben fechas ni tripInstanceId artificiales.
+No se recalcula automaticamente su disponibilidad.
+
+Room 6 a 7 sigue siendo exclusivamente una migracion
+candidata no ejecutada.
+
+### Validacion
+
+Los 50 escenarios funcionales de BACKEND-RECURRENT
+permanecen NOT_RUN. Los controles CI del PR documental
+no constituyen ejecucion de esas pruebas.

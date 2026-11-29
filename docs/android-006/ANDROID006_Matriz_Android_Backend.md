@@ -31,7 +31,17 @@ Las operaciones requieren conciliacion OpenAPI.
 | Autenticacion | Sesion Android / JWT | JWT Bearer | Identidad del servidor |
 | Autorizacion | Comprobacion local | Politicas Backend | Propietario y roles |
 
-## 3. Operaciones candidatas
+## 3. Operaciones logicas iniciales de Android
+
+La tabla siguiente conserva las nueve operaciones
+identificadas durante la preparacion inicial de Android.
+
+Las columnas "Por definir" son evidencia historica,
+no el estado contractual actual.
+
+La correspondencia candidata con las once operaciones
+de BACKEND-RECURRENT-05 v0.2 se encuentra en la
+seccion 10 de esta matriz.
 
 | Operacion logica | Metodo HTTP | Ruta HTTP | Contrato |
 |---|---|---|---|
@@ -86,7 +96,7 @@ Las operaciones requieren conciliacion OpenAPI.
 - Conflicto de concurrencia.
 - Solicitud repetida con clave de idempotencia.
 
-Codigos HTTP, cuerpos y nombres de error: por definir.
+Los codigos HTTP, cuerpos y errores candidatos deben consultarse en OpenAPI v0.2. Su conciliacion con la interfaz Android, los resultados inciertos y las decisiones pendientes no esta cerrada.
 
 ## 8. Pruebas de aceptacion conjuntas
 
@@ -109,5 +119,74 @@ No modificar endpoints consolidados.
 No integrar APIs reales en Android aun.
 No modificar Backend, MAPS-001, Content Safety,
 Google Play ni AAB firmado.
-Sin commit, push, PR, merge o despliegue.
+DaRa autoriza commit, push y CI exclusivamente documentales dentro del PR #13, que debe permanecer Draft. Sin merge, implementacion, migracion Room 6 a 7 ni despliegue.
 Presupuesto adicional: 0 MXN.
+
+## 10. Revision documental 839-EM.2 - operaciones 9 a 11
+
+Correspondencia logica candidata con BACKEND-RECURRENT-05
+v0.2. Prefijo HTTP: /api/v1.
+
+| Operacion Android original | Operacion Backend candidata | Observacion |
+|---|---|---|
+| Consultar rutas publicadas | GET /published-routes | Filtros, visibilidad y paginacion |
+| Publicar ruta | POST /published-routes | Solo conductor autorizado |
+| Actualizar ruta propia | PATCH /published-routes/{publishedRouteId} | expectedVersion |
+| Consultar salidas | GET /published-routes/{publishedRouteId}/trips | Fecha y paginacion |
+| Consultar disponibilidad | GET /trips/{tripInstanceId} | Saldo informativo, no garantia |
+| Crear reserva | POST /trips/{tripInstanceId}/bookings | Idempotencia y atomicidad |
+| Consultar mis reservas | GET /bookings/me | Solo JWT sub |
+| Consultar reservas de salida propia | GET /trips/{tripInstanceId}/bookings | Conductor titular |
+| Cancelar reserva | POST /bookings/{bookingId}/cancel | Devolucion unica |
+
+Operaciones Backend adicionales que Android no habia listado
+de forma independiente:
+- POST /published-routes/{publishedRouteId}/trips
+  Crear salida individual.
+- PATCH /trips/{tripInstanceId}
+  Modificar salida con expectedVersion y restricciones.
+
+Esta matriz es una correspondencia propuesta, no una
+declaracion de compatibilidad DTO ejecutada.
+
+## 11. Revision documental 839-EM.2 - modelos y datos
+
+| Tema | Correspondencia o necesidad | Estado |
+|---|---|---|
+| RouteTemplate | Catalogo de recorridos del Backend Route | Mapping por verificar |
+| RideOffer / RouteEntity | Publicacion del conductor PublishedRoute | Mapping por verificar |
+| TripInstanceEntity | TripInstance remota y salida individual | Entidad Room candidata |
+| SeatRequest | Solicitud, separada de Booking | Transiciones pendientes |
+| BookingEntity | Booking remota o registro legacy local | No mezclar identidades |
+| Long local | PK local estable de Room | No equivale a ID remoto |
+| String remoto | ID opaco de API | Mapping por cuenta y recurso |
+| CONFIRMED / CANCELLED | Estados de Booking remota v0.2 | Contrato candidato |
+| PENDING_SYNC / RESULT_UNKNOWN | Estados de intencion local | No confirman asiento |
+| Location | name, lat, lng | Origen verificable pendiente |
+| Precio | Precio por asiento, moneda y snapshot | DTO pendiente |
+| Vehiculo | Vehiculo del conductor y visibilidad | DTO pendiente |
+| Conductor | Perfil minimo y autorizacion | Privacidad pendiente |
+| Punto de encuentro | Lugar seleccionable por salida | DTO pendiente |
+
+No inventar coordenadas, precio, vehiculo ni datos personales.
+El Mock de MAPS-001 no equivale a geocodificacion real.
+El contrato v0.2 permanece intacto durante la conciliacion.
+
+## 12. Revision documental 839-EM.2 - conflictos
+
+Las escrituras del contrato candidato requieren
+Idempotency-Key. Android debe persistir la misma clave
+para la misma intencion, incluso tras reinicio.
+
+RESULT_UNKNOWN exige reconciliacion y no autoriza
+confirmacion optimista ni reintentos ciegos.
+
+expectedVersion y version requieren tratamiento de
+conflictos 409 y recarga del estado autoritativo.
+
+La disponibilidad mostrada por GET es informativa:
+Backend valida el ultimo asiento al reservar.
+
+La capacidad y el horario de una salida con reservas
+no podran editarse silenciosamente. Las reglas precisas
+de reprogramacion requieren conciliacion y ratificacion.
