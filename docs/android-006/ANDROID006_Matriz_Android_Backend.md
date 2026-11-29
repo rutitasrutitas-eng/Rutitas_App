@@ -1,0 +1,192 @@
+# ANDROID-006 - Matriz contractual Android-Backend
+
+Estado: CANDIDATO DOCUMENTAL / NO IMPLEMENTADO.
+Coordinacion: Ame (Android), Mark (Backend), Byron (integridad).
+Autorizacion: DaRa, solo preparacion documental.
+
+## 1. Objetivo
+
+Definir correspondencia entre modelos locales Android y
+contratos candidatos del Backend para rutas, salidas y reservas.
+
+No se establecen endpoints HTTP definitivos.
+Las operaciones requieren conciliacion OpenAPI.
+
+## 2. Matriz de correspondencia
+
+| Recurso | Android actual / propuesto | Backend candidato | Validacion necesaria |
+|---|---|---|---|
+| Ruta publicada | RouteEntity / Route | PublishedRoute | Propiedad del conductor |
+| Recurrencia | days, recurring | RecurrenceRule | Dias y periodicidad |
+| Horario | departure, arrival | DepartureSchedule | Hora estructurada |
+| Salida individual | TripInstanceEntity (propuesta) | TripInstance | ID estable de salida |
+| Fecha de servicio | serviceDate (propuesta) | ServiceDate | ISO YYYY-MM-DD |
+| Zona horaria | timeZoneId (propuesta) | TimeZoneId | Zona IANA |
+| Capacidad | capacity por salida (propuesta) | TotalCapacity | No negativa |
+| Disponibilidad | availableSeats por salida | AvailableSeats | No sobreventa |
+| Reserva | BookingEntity / Booking | Booking | Pasajero autenticado |
+| Relacion reserva-salida | tripInstanceId nullable | TripInstanceId | Legacy explicito |
+| Estado | BookingStatus | BookingStatus | Catalogo acordado |
+| Cancelacion | BookingRepository.cancel | CancelBooking | Idempotencia |
+| Autenticacion | Sesion Android / JWT | JWT Bearer | Identidad del servidor |
+| Autorizacion | Comprobacion local | Politicas Backend | Propietario y roles |
+
+## 3. Operaciones logicas iniciales de Android
+
+La tabla siguiente conserva las nueve operaciones
+identificadas durante la preparacion inicial de Android.
+
+Las columnas "Por definir" son evidencia historica,
+no el estado contractual actual.
+
+La correspondencia candidata con las once operaciones
+de BACKEND-RECURRENT-05 v0.2 se encuentra en la
+seccion 10 de esta matriz.
+
+| Operacion logica | Metodo HTTP | Ruta HTTP | Contrato |
+|---|---|---|---|
+| Consultar rutas publicadas | Por definir | Por definir | Pendiente de Mark |
+| Publicar una ruta | Por definir | Por definir | Pendiente de Mark |
+| Actualizar ruta propia | Por definir | Por definir | Pendiente de Mark |
+| Consultar salidas | Por definir | Por definir | Pendiente de Mark |
+| Consultar disponibilidad | Por definir | Por definir | Pendiente de Mark |
+| Crear reserva | Por definir | Por definir | Pendiente de Mark |
+| Consultar mis reservas | Por definir | Por definir | Pendiente de Mark |
+| Consultar reservas de salida propia | Por definir | Por definir | Pendiente de Mark |
+| Cancelar reserva | Por definir | Por definir | Pendiente de Mark |
+
+## 4. Reglas de integridad
+
+- Unica reserva activa por pasajero y tripInstanceId.
+- Diferentes salidas pueden reservarse por separado.
+- Diferentes pasajeros pueden reservar si hay capacidad.
+- Duplicado rechazado no modifica disponibilidad.
+- Reservar y cancelar deben ser operaciones atomicas.
+- Concurrencia no puede generar sobreventa.
+- Cancelacion repetida no devuelve asientos dos veces.
+- Backend valida JWT, propietario y permisos.
+- Solicitudes repetidas requieren estrategia de idempotencia.
+
+## 5. Fechas y zona horaria
+
+- serviceDate: fecha civil ISO YYYY-MM-DD.
+- departureLocalTime: hora local estructurada.
+- timeZoneId: identificador IANA.
+- Representacion de instantes UTC: por definir con Backend.
+- Reglas para cambios de zona horaria: por conciliar.
+- No usar "Hoy" como identidad de una salida.
+
+## 6. Datos historicos
+
+- Conservar reservas #11 y #12 intactas.
+- Sin asociacion artificial a tripInstanceId.
+- Sin cambios de estado, propietario o cantidad.
+- Sin recalculo de disponibilidad historica.
+- Definir lectura y presentacion de registros legacy.
+- Definir validacion de codigo para registros legacy.
+
+## 7. Errores contractuales por conciliar
+
+- Reserva duplicada activa.
+- Salida sin disponibilidad.
+- Salida inexistente o no reservable.
+- Reserva de otro pasajero.
+- Conductor no autorizado.
+- Sesion expirada.
+- Conflicto de concurrencia.
+- Solicitud repetida con clave de idempotencia.
+
+Los codigos HTTP, cuerpos y errores candidatos deben consultarse en OpenAPI v0.2. Su conciliacion con la interfaz Android, los resultados inciertos y las decisiones pendientes no esta cerrada.
+
+## 8. Pruebas de aceptacion conjuntas
+
+- Primera reserva exitosa.
+- Duplicado rechazado sin descontar asientos.
+- Dos reservas simultaneas del mismo pasajero.
+- Dos pasajeros compitiendo por ultimo asiento.
+- Diferentes fechas de ruta recurrente.
+- Cancelacion y nueva reserva.
+- Cancelacion repetida.
+- Reinicio y persistencia.
+- Autorizacion y aislamiento entre cuentas.
+- Compatibilidad con datos historicos.
+
+## 9. Limites de esta fase
+
+Solo documento candidato.
+No ejecutar Room 6 a 7.
+No modificar endpoints consolidados.
+No integrar APIs reales en Android aun.
+No modificar Backend, MAPS-001, Content Safety,
+Google Play ni AAB firmado.
+DaRa autoriza commit, push y CI exclusivamente documentales dentro del PR #13, que debe permanecer Draft. Sin merge, implementacion, migracion Room 6 a 7 ni despliegue.
+Presupuesto adicional: 0 MXN.
+
+## 10. Revision documental 839-EM.2 - operaciones 9 a 11
+
+Correspondencia logica candidata con BACKEND-RECURRENT-05
+v0.2. Prefijo HTTP: /api/v1.
+
+| Operacion Android original | Operacion Backend candidata | Observacion |
+|---|---|---|
+| Consultar rutas publicadas | GET /published-routes | Filtros, visibilidad y paginacion |
+| Publicar ruta | POST /published-routes | Solo conductor autorizado |
+| Actualizar ruta propia | PATCH /published-routes/{publishedRouteId} | expectedVersion |
+| Consultar salidas | GET /published-routes/{publishedRouteId}/trips | Fecha y paginacion |
+| Consultar disponibilidad | GET /trips/{tripInstanceId} | Saldo informativo, no garantia |
+| Crear reserva | POST /trips/{tripInstanceId}/bookings | Idempotencia y atomicidad |
+| Consultar mis reservas | GET /bookings/me | Solo JWT sub |
+| Consultar reservas de salida propia | GET /trips/{tripInstanceId}/bookings | Conductor titular |
+| Cancelar reserva | POST /bookings/{bookingId}/cancel | Devolucion unica |
+
+Operaciones Backend adicionales que Android no habia listado
+de forma independiente:
+- POST /published-routes/{publishedRouteId}/trips
+  Crear salida individual.
+- PATCH /trips/{tripInstanceId}
+  Modificar salida con expectedVersion y restricciones.
+
+Esta matriz es una correspondencia propuesta, no una
+declaracion de compatibilidad DTO ejecutada.
+
+## 11. Revision documental 839-EM.2 - modelos y datos
+
+| Tema | Correspondencia o necesidad | Estado |
+|---|---|---|
+| RouteTemplate | Catalogo de recorridos del Backend Route | Mapping por verificar |
+| RideOffer / RouteEntity | Publicacion del conductor PublishedRoute | Mapping por verificar |
+| TripInstanceEntity | TripInstance remota y salida individual | Entidad Room candidata |
+| SeatRequest | Solicitud, separada de Booking | Transiciones pendientes |
+| BookingEntity | Booking remota o registro legacy local | No mezclar identidades |
+| Long local | PK local estable de Room | No equivale a ID remoto |
+| String remoto | ID opaco de API | Mapping por cuenta y recurso |
+| CONFIRMED / CANCELLED | Estados de Booking remota v0.2 | Contrato candidato |
+| PENDING_SYNC / RESULT_UNKNOWN | Estados de intencion local | No confirman asiento |
+| Location | name, lat, lng | Origen verificable pendiente |
+| Precio | Precio por asiento, moneda y snapshot | DTO pendiente |
+| Vehiculo | Vehiculo del conductor y visibilidad | DTO pendiente |
+| Conductor | Perfil minimo y autorizacion | Privacidad pendiente |
+| Punto de encuentro | Lugar seleccionable por salida | DTO pendiente |
+
+No inventar coordenadas, precio, vehiculo ni datos personales.
+El Mock de MAPS-001 no equivale a geocodificacion real.
+El contrato v0.2 permanece intacto durante la conciliacion.
+
+## 12. Revision documental 839-EM.2 - conflictos
+
+Las escrituras del contrato candidato requieren
+Idempotency-Key. Android debe persistir la misma clave
+para la misma intencion, incluso tras reinicio.
+
+RESULT_UNKNOWN exige reconciliacion y no autoriza
+confirmacion optimista ni reintentos ciegos.
+
+expectedVersion y version requieren tratamiento de
+conflictos 409 y recarga del estado autoritativo.
+
+La disponibilidad mostrada por GET es informativa:
+Backend valida el ultimo asiento al reservar.
+
+La capacidad y el horario de una salida con reservas
+no podran editarse silenciosamente. Las reglas precisas
+de reprogramacion requieren conciliacion y ratificacion.
