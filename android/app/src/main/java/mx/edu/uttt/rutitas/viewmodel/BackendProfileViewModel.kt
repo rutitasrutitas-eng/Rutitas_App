@@ -3,6 +3,8 @@ package mx.edu.uttt.rutitas.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,10 +47,15 @@ class BackendProfileViewModel @Inject constructor(
         viewModelScope.launch {
             _ui.value = _ui.value.copy(loading = true, error = null)
             try {
-                val profile = repository.getProfile()
+                val profile = withTimeout(20_000L) { repository.getProfile() }
                 _ui.value = BackendProfileUiState(
                     displayName = profile.displayName,
                     phone = profile.phone.orEmpty()
+                )
+            } catch (e: TimeoutCancellationException) {
+                _ui.value = _ui.value.copy(
+                    loading = false,
+                    error = "La consulta del perfil tardo demasiado. Intenta nuevamente."
                 )
             } catch (e: CancellationException) {
                 throw e

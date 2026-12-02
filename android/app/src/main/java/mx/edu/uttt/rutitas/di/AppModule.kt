@@ -64,6 +64,7 @@ object NetworkModule {
         unauthorizedInterceptor: BackendUnauthorizedInterceptor
     ): BackendApiService {
         val backendClient = client.newBuilder()
+            .callTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
             .addInterceptor(authInterceptor)
             .addInterceptor(unauthorizedInterceptor)
             .build()
