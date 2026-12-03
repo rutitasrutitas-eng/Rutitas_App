@@ -26,7 +26,15 @@ object AppConfig {
         return INSTITUTIONS.keys.firstOrNull { domain == it || domain.endsWith(".$it") }
     }
 
-    fun isInstitutionalEmail(email: String): Boolean = matchDomain(email) != null
+    fun isInstitutionalEmail(email: String): Boolean {
+        if (matchDomain(email) != null) return true
+
+        val domain = email.trim().lowercase().substringAfterLast('@', "")
+
+        return BuildConfig.ALLOW_SYNTHETIC_REGISTRATION &&
+            !BuildConfig.DEMO_MODE &&
+            domain == "example.test"
+    }
 
     fun institutionFor(email: String): String? = matchDomain(email)?.let { INSTITUTIONS[it] }
 }
