@@ -49,6 +49,8 @@ class BackendProfileViewModel @Inject constructor(
             try {
                 val profile = withTimeout(20_000L) { repository.getProfile() }
                 _ui.value = BackendProfileUiState(
+                    loading = false,
+                    saving = false,
                     displayName = profile.displayName,
                     phone = profile.phone.orEmpty()
                 )
@@ -128,6 +130,8 @@ class BackendProfileViewModel @Inject constructor(
                 )
 
                 _ui.value = BackendProfileUiState(
+                    loading = false,
+                    saving = false,
                     displayName = updated.displayName,
                     phone = updated.phone.orEmpty(),
                     message = "Perfil actualizado correctamente."
