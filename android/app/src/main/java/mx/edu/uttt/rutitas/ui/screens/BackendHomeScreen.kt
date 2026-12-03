@@ -63,11 +63,13 @@ fun BackendHomeScreen(
                     Text("Consultar rutas Backend")
                 }
 
-                OutlinedButton(
-                    onClick = onOpenMaps,
-                    enabled = !ui.loading
-                ) {
-                    Text("Maps Mock - Testing")
+                if (mx.edu.uttt.rutitas.BuildConfig.ENABLE_MAPS_MOCK) {
+                    OutlinedButton(
+                        onClick = onOpenMaps,
+                        enabled = !ui.loading
+                    ) {
+                        Text("Maps Mock - Testing")
+                    }
                 }
             } else {
                 Text("No hay una sesion activa.")

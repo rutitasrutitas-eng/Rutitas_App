@@ -91,8 +91,8 @@ fun AppNavHost() {
                 onBack = { nav.popBackStack() }
             )
         }
-        composable("backend_maps_mock") {
-            if (!mx.edu.uttt.rutitas.utils.AppConfig.DEMO_MODE) {
+        if (mx.edu.uttt.rutitas.BuildConfig.ENABLE_MAPS_MOCK) {
+            composable("backend_maps_mock") {
                 BackendMapsMockScreen(
                     onBack = { nav.popBackStack() }
                 )
