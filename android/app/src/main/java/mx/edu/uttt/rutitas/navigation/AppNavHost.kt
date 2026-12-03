@@ -91,6 +91,13 @@ fun AppNavHost() {
                 onBack = { nav.popBackStack() }
             )
         }
+        if (mx.edu.uttt.rutitas.BuildConfig.ENABLE_MAPS_MOCK) {
+            composable("backend_maps_mock") {
+                BackendMapsMockScreen(
+                    onBack = { nav.popBackStack() }
+                )
+            }
+        }
         composable("backend_profile") {
             BackendProfileScreen(
                 onBack = { nav.popBackStack() }
@@ -100,6 +107,7 @@ fun AppNavHost() {
             BackendHomeScreen(
                 onOpenProfile = { nav.navigate("backend_profile") },
                 onOpenRoutes = { nav.navigate("backend_routes") },
+                onOpenMaps = { nav.navigate("backend_maps_mock") },
                 onLoggedOut = {
                     nav.navigate(Routes.LOGIN) {
                         popUpTo("backend_home") { inclusive = true }

@@ -45,6 +45,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "1.0.0"
+        buildConfigField("boolean", "ENABLE_MAPS_MOCK", "false")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // Modo DEMO: todo funciona con datos locales (Room). Cambiar a false al tener backend.
@@ -87,6 +88,7 @@ android {
             initWith(getByName("labInt04"))
             applicationIdSuffix = ".int05"
             versionNameSuffix = "-int05"
+            buildConfigField("boolean", "ENABLE_MAPS_MOCK", "true")
             isDebuggable = true
             buildConfigField("boolean", "DEMO_MODE", "false")
             buildConfigField(
@@ -161,6 +163,7 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.mockito:mockito-core:5.14.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:core:1.6.1")
