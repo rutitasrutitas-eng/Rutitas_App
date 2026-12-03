@@ -13,6 +13,7 @@ import mx.edu.uttt.rutitas.viewmodel.BackendHomeViewModel
 @Composable
 fun BackendHomeScreen(
     onOpenRoutes: () -> Unit,
+    onOpenMaps: () -> Unit,
     onOpenProfile: () -> Unit,
     onLoggedOut: () -> Unit,
     vm: BackendHomeViewModel = hiltViewModel()
@@ -60,6 +61,13 @@ fun BackendHomeScreen(
                     enabled = !ui.loading
                 ) {
                     Text("Consultar rutas Backend")
+                }
+
+                OutlinedButton(
+                    onClick = onOpenMaps,
+                    enabled = !ui.loading
+                ) {
+                    Text("Maps Mock - Testing")
                 }
             } else {
                 Text("No hay una sesion activa.")
