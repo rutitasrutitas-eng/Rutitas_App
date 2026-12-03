@@ -70,6 +70,31 @@ android {
             // Ãšnicamente para la API local del emulador; nunca para el paquete Play.
             buildConfigField("String", "BASE_URL", "\"http://10.0.2.2:8080/api/\"")
         }
+        create("labInt04") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".testing"
+            versionNameSuffix = "-testing"
+            isDebuggable = true
+
+            buildConfigField("boolean", "DEMO_MODE", "false")
+            buildConfigField(
+                "String",
+                "BACKEND_BASE_URL",
+                "\"http://10.0.2.2:8082/api/v1/\""
+            )
+        }
+        create("labInt05") {
+            initWith(getByName("labInt04"))
+            applicationIdSuffix = ".int05"
+            versionNameSuffix = "-int05"
+            isDebuggable = true
+            buildConfigField("boolean", "DEMO_MODE", "false")
+            buildConfigField(
+                "String",
+                "BACKEND_BASE_URL",
+                "\"http://10.0.2.2:8085/api/v1/\""
+            )
+        }
         release {
             isMinifyEnabled = false
             // La release conserva modo demostraciÃ³n hasta implementar/autorizar backend productivo.
@@ -135,6 +160,8 @@ dependencies {
     implementation("com.google.android.gms:play-services-maps:18.2.0")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.mockito:mockito-core:5.14.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:core:1.6.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
