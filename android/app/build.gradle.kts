@@ -50,6 +50,7 @@ android {
 
         // Modo DEMO: todo funciona con datos locales (Room). Cambiar a false al tener backend.
         buildConfigField("boolean", "DEMO_MODE", "true")
+        buildConfigField("boolean", "ALLOW_SYNTHETIC_REGISTRATION", "false")
         buildConfigField("String", "BACKEND_BASE_URL", "\"$backendBaseUrl\"")
         buildConfigField("String", "BASE_URL", "\"https://example.invalid/api/\"")
         buildConfigField("String", "MAPS_API_KEY", "\"$mapsKey\"")
@@ -89,6 +90,7 @@ android {
             applicationIdSuffix = ".int05"
             versionNameSuffix = "-int05"
             buildConfigField("boolean", "ENABLE_MAPS_MOCK", "true")
+            buildConfigField("boolean", "ALLOW_SYNTHETIC_REGISTRATION", "true")
             isDebuggable = true
             buildConfigField("boolean", "DEMO_MODE", "false")
             buildConfigField(
