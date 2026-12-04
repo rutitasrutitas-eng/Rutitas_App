@@ -2,6 +2,8 @@ package mx.edu.uttt.rutitas.repository
 
 import com.google.gson.JsonNull
 import com.google.gson.JsonObject
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import kotlinx.coroutines.CancellationException
 import mx.edu.uttt.rutitas.data.BackendSessionState
 import mx.edu.uttt.rutitas.data.SecureTokenStore
@@ -76,7 +78,10 @@ class BackendProfileRepository @Inject constructor(
             tokenStore.read()
         } ?: error("No existe una sesion activa.")
 
-        val updated = api.updateMyProfileJson(request)
+        val body = request.toString().toRequestBody(
+            "application/json; charset=utf-8".toMediaType()
+        )
+        val updated = api.updateMyProfileJson(body)
 
         synchronized(tokenStore) {
             check(tokenStore.read() == token) {

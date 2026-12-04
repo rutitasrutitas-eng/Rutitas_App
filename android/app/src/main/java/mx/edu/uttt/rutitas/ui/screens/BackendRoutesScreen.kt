@@ -140,7 +140,11 @@ fun BackendRoutesScreen(
                         }
                     }
 
-                    Text("Pagina ${ui.page} de ${ui.totalPages}")
+                    if (ui.totalPages == 0L) {
+                        Text("Sin paginas disponibles")
+                    } else {
+                        Text("Pagina ${ui.page} de ${ui.totalPages}")
+                    }
 
                     TextButton(
                         onClick = { vm.loadRoutes() }
