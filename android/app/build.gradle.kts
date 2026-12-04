@@ -1,3 +1,4 @@
+import java.net.URI
 import java.util.Properties
 
 plugins {
@@ -43,8 +44,8 @@ android {
         applicationId = "mx.edu.uttt.rutitas"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
         buildConfigField("boolean", "ENABLE_MAPS_MOCK", "false")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -101,9 +102,12 @@ android {
         }
         release {
             isMinifyEnabled = false
-            // La release conserva modo demostraciÃ³n hasta implementar/autorizar backend productivo.
+            isDebuggable = false
+            buildConfigField("boolean", "DEMO_MODE", "false")
+            buildConfigField("boolean", "ENABLE_MAPS_MOCK", "false")
+            buildConfigField("boolean", "ALLOW_SYNTHETIC_REGISTRATION", "false")
             // Un AAB firmado NO acredita funcionalidad multiusuario real.
-            buildConfigField("String", "BASE_URL", "\"https://example.invalid/api/\"")
+            buildConfigField("String", "BASE_URL", "\"$backendBaseUrl\"")
             if (canSignRelease) signingConfig = signingConfigs.getByName("releaseUpload")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
@@ -171,4 +175,72 @@ dependencies {
     androidTestImplementation("androidx.test:core:1.6.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.room:room-testing:2.6.1")
+}
+
+// ANDROID-RELEASE-V2-CONNECTED-001
+// La validacion aplica al empaquetado de distribucion.
+// No impide compilar ni probar las variantes locales.
+val verifyConnectedRelease by tasks.registering {
+    group = "verification"
+    description = "Bloquea paquetes Release sin Backend HTTPS autorizado."
+
+    doLast {
+        val configuredUrl = System.getenv("RUTITAS_BACKEND_URL")
+            ?.trim()
+            .orEmpty()
+
+        if (configuredUrl.isBlank()) {
+            throw org.gradle.api.GradleException(
+                "Release bloqueado: falta RUTITAS_BACKEND_URL en el entorno."
+            )
+        }
+
+        val uri = try {
+            URI(configuredUrl)
+        } catch (error: Exception) {
+            throw org.gradle.api.GradleException(
+                "Release bloqueado: URL del Backend invalida."
+            )
+        }
+
+        val host = uri.host?.lowercase().orEmpty()
+
+        val invalidHost =
+            host.isBlank() ||
+            host == "localhost" ||
+            host == "10.0.2.2" ||
+            host == "127.0.0.1" ||
+            host == "::1" ||
+            host.startsWith("[") ||
+            host.endsWith(".invalid") ||
+            host.endsWith(".test") ||
+            host.endsWith(".localhost") ||
+            host.matches(Regex("""\d+\.\d+\.\d+\.\d+"""))
+
+        val invalidUrl =
+            !uri.scheme.equals("https", ignoreCase = false) ||
+            uri.rawUserInfo != null ||
+            uri.rawQuery != null ||
+            uri.rawFragment != null ||
+            uri.path != "/api/v1/" ||
+            invalidHost ||
+            configuredUrl != backendBaseUrl
+
+        if (invalidUrl) {
+            throw org.gradle.api.GradleException(
+                "Release bloqueado: se requiere Backend HTTPS valido en /api/v1/."
+            )
+        }
+
+        logger.lifecycle("Release HTTPS configuration: PASS")
+    }
+}
+
+tasks.matching {
+    it.name == "bundleRelease" ||
+        it.name == "assembleRelease" ||
+        it.name == "packageReleaseBundle" ||
+        it.name == "signReleaseBundle"
+}.configureEach {
+    dependsOn(verifyConnectedRelease)
 }

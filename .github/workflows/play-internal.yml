@@ -32,18 +32,18 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
-      - name: Bloquear publicación de versiones DEMO
+      - name: Validar configuracion HTTPS de Release
+        env:
+          RUTITAS_BACKEND_URL: ${{ vars.RUTITAS_BACKEND_URL }}
         shell: bash
         run: |
           set -euo pipefail
-          if grep -Eq 'buildConfigField\("boolean", "DEMO_MODE", "true"\)' app/build.gradle.kts; then
-            echo "::error::Publicación bloqueada: Rutitas todavía utiliza DEMO_MODE=true."
+          test -n "$RUTITAS_BACKEND_URL" || {
+            echo "::error::Falta RUTITAS_BACKEND_URL en android-play-internal"
             exit 1
-          fi
-          if grep -Fq 'https://example.invalid/api/' app/build.gradle.kts; then
-            echo "::error::Publicación bloqueada: falta configurar y validar el backend real."
-            exit 1
-          fi
+          }
+          chmod +x ./gradlew
+          ./gradlew --no-daemon :app:verifyConnectedRelease
       - name: Validar credenciales
         env:
           UPLOAD_KEYSTORE_B64: ${{ secrets.UPLOAD_KEYSTORE_B64 }}
@@ -61,6 +61,7 @@ jobs:
           chmod 600 "$RUNNER_TEMP/rutitas-upload.jks"
       - name: Lint, tests, AAB firmado
         env:
+          RUTITAS_BACKEND_URL: ${{ vars.RUTITAS_BACKEND_URL }}
           ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/rutitas-upload.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
