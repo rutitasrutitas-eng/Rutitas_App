@@ -38,7 +38,7 @@ interface BackendApiService {
 
     @PATCH("users/me")
     suspend fun updateMyProfileJson(
-        @Body request: com.google.gson.JsonObject
+        @Body request: okhttp3.RequestBody
     ): BackendUserDto
 
     @GET("routes")

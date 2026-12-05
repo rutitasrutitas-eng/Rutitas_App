@@ -56,11 +56,6 @@ class RouteRepository @Inject constructor(
             .sortedByDescending { it.alternative }.map { it.forSession(s.user?.id) }
     }
 
-    /** Punto de enlace con el backend real: si DEMO_MODE=false descarga rutas y las guarda en Room. */
-    suspend fun refreshFromServer() {
-        if (AppConfig.DEMO_MODE) return
-        runCatching { api.routes() }.onSuccess { dtos -> dao.insertAll(dtos.map { it.toEntity() }) }
-    }
 
 
     /** Cambia detalles sin sobrescribir las plazas disminuidas por otras operaciones. */
