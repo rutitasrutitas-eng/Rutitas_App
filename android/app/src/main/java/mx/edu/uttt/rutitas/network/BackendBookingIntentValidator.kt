@@ -1,6 +1,7 @@
 package mx.edu.uttt.rutitas.network
 
 import com.google.gson.JsonParser
+import mx.edu.uttt.rutitas.recurring.c08.C08Fingerprint
 
 /**
  * Valida que el contenido guardado corresponda exactamente
@@ -18,6 +19,11 @@ object BackendBookingIntentValidator {
         require(expectedFingerprint.matches(Regex("[a-f0-9]{64}"))) {
             "Fingerprint invalido."
         }
+
+        val rawBody = bodyJson.toByteArray(Charsets.UTF_8)
+        // Validate UTF-8/JSON depth/duplicate keys through the shared C08 parser
+        // before Gson converts the request into a model.
+        C08Fingerprint.canonical("CREATE_BOOKING", tripId, rawBody)
 
         val body = JsonParser.parseString(bodyJson).asJsonObject
 
@@ -64,6 +70,15 @@ object BackendBookingIntentValidator {
                 "acceptedConditionsVersion"
             )
         )
+
+        val rawFingerprint = C08Fingerprint.compute(
+            "CREATE_BOOKING",
+            tripId,
+            rawBody
+        )
+        check(rawFingerprint == expectedFingerprint) {
+            "La representacion canonica del cuerpo no coincide."
+        }
 
         val actual = BackendBookingFingerprint.createBooking(
             tripId,

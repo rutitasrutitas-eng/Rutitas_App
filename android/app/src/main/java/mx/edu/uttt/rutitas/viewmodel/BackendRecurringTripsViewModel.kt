@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import mx.edu.uttt.rutitas.data.BackendSessionState
 import mx.edu.uttt.rutitas.network.BackendPublishedRouteReadDto
 import mx.edu.uttt.rutitas.network.BackendTripInstanceReadDto
 import mx.edu.uttt.rutitas.repository.BackendRecurringReadRepository
@@ -26,7 +27,8 @@ data class BackendRecurringTripsUiState(
 
 @HiltViewModel
 class BackendRecurringTripsViewModel @Inject constructor(
-    private val repository: BackendRecurringReadRepository
+    private val repository: BackendRecurringReadRepository,
+    private val session: BackendSessionState
 ) : ViewModel() {
 
     private val mutableState = MutableStateFlow(BackendRecurringTripsUiState())
@@ -34,41 +36,61 @@ class BackendRecurringTripsViewModel @Inject constructor(
     val uiState: StateFlow<BackendRecurringTripsUiState> =
         mutableState.asStateFlow()
 
+    init {
+        viewModelScope.launch {
+            session.revision.collect { revision ->
+                session.ifCurrentRevision(revision) {
+                    mutableState.value = BackendRecurringTripsUiState()
+                }
+                if (session.user.value != null) loadPublications()
+            }
+        }
+    }
+
     fun loadPublications() {
         if (mutableState.value.loading) return
+        val revision = session.currentRevision()
+        if (session.user.value == null) return
 
         viewModelScope.launch {
-            mutableState.update {
-                it.copy(
-                    loading = true,
-                    errorMessage = null,
-                    publications = emptyList(),
-                    trips = emptyList(),
-                    selectedPublicationId = null,
-                    selectedTrip = null,
-                    hasLoadedPublications = false
-                )
-            }
+            if (!session.ifCurrentRevision(revision) {
+                    mutableState.update {
+                        it.copy(
+                            loading = true,
+                            errorMessage = null,
+                            publications = emptyList(),
+                            trips = emptyList(),
+                            selectedPublicationId = null,
+                            selectedTrip = null,
+                            hasLoadedPublications = false
+                        )
+                    }
+                }
+            ) return@launch
 
             try {
-                val page = repository.publications()
+                val page = repository.publications(expectedSessionRevision = revision)
 
-                mutableState.update {
-                    it.copy(
-                        loading = false,
-                        publications = page.items,
-                        hasLoadedPublications = true
-                    )
+                session.ifCurrentRevision(revision) {
+                    mutableState.update {
+                        it.copy(
+                            loading = false,
+                            publications = page.items,
+                            hasLoadedPublications = true
+                        )
+                    }
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Exception) {
-                mutableState.update {
-                    it.copy(
-                        loading = false,
-                        errorMessage = error.message
-                            ?: "No fue posible consultar las publicaciones."
-                    )
+                session.ifCurrentRevision(revision) {
+                    mutableState.update {
+                        it.copy(
+                            loading = false,
+                            errorMessage = error.message
+                                ?: "No fue posible consultar las publicaciones."
+                        )
+                    }
                 }
             }
         }
@@ -82,36 +104,47 @@ class BackendRecurringTripsViewModel @Inject constructor(
             ?: return
 
         if (publication.status != "PUBLISHED") return
+        val revision = session.currentRevision()
 
         viewModelScope.launch {
-            mutableState.update {
-                it.copy(
-                    loading = true,
-                    errorMessage = null,
-                    selectedPublicationId = publicationId,
-                    selectedTrip = null,
-                    trips = emptyList()
-                )
-            }
+            if (!session.ifCurrentRevision(revision) {
+                    mutableState.update {
+                        it.copy(
+                            loading = true,
+                            errorMessage = null,
+                            selectedPublicationId = publicationId,
+                            selectedTrip = null,
+                            trips = emptyList()
+                        )
+                    }
+                }
+            ) return@launch
 
             try {
-                val page = repository.trips(publicationId)
+                val page = repository.trips(
+                    publicationId,
+                    expectedSessionRevision = revision
+                )
 
-                mutableState.update {
-                    it.copy(
-                        loading = false,
-                        trips = page.items
-                    )
+                session.ifCurrentRevision(revision) {
+                    mutableState.update {
+                        it.copy(
+                            loading = false,
+                            trips = page.items
+                        )
+                    }
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Exception) {
-                mutableState.update {
-                    it.copy(
-                        loading = false,
-                        errorMessage = error.message
-                            ?: "No fue posible consultar los viajes."
-                    )
+                session.ifCurrentRevision(revision) {
+                    mutableState.update {
+                        it.copy(
+                            loading = false,
+                            errorMessage = error.message
+                                ?: "No fue posible consultar los viajes."
+                        )
+                    }
                 }
             }
         }
@@ -134,14 +167,21 @@ class BackendRecurringTripsViewModel @Inject constructor(
             }
             return
         }
+        val revision = session.currentRevision()
 
         viewModelScope.launch {
-            mutableState.update {
-                it.copy(loading = true, errorMessage = null)
-            }
+            if (!session.ifCurrentRevision(revision) {
+                    mutableState.update {
+                        it.copy(loading = true, errorMessage = null)
+                    }
+                }
+            ) return@launch
 
             try {
-                val detail = repository.tripDetail(tripId)
+                val detail = repository.tripDetail(
+                    tripId,
+                    expectedSessionRevision = revision
+                )
 
                 check(
                     detail.status == "SCHEDULED" &&
@@ -151,22 +191,26 @@ class BackendRecurringTripsViewModel @Inject constructor(
                     "El viaje ya no admite reservas."
                 }
 
-                mutableState.update {
-                    it.copy(
-                        loading = false,
-                        selectedTrip = detail
-                    )
+                session.ifCurrentRevision(revision) {
+                    mutableState.update {
+                        it.copy(
+                            loading = false,
+                            selectedTrip = detail
+                        )
+                    }
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Exception) {
-                mutableState.update {
-                    it.copy(
-                        loading = false,
-                        selectedTrip = null,
-                        errorMessage = error.message
-                            ?: "No fue posible consultar el detalle del viaje."
-                    )
+                session.ifCurrentRevision(revision) {
+                    mutableState.update {
+                        it.copy(
+                            loading = false,
+                            selectedTrip = null,
+                            errorMessage = error.message
+                                ?: "No fue posible consultar el detalle del viaje."
+                        )
+                    }
                 }
             }
         }

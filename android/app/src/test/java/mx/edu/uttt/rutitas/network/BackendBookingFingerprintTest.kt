@@ -48,4 +48,22 @@ class BackendBookingFingerprintTest {
             BackendBookingFingerprint.cancelBooking("booking/1")
         }
     }
+
+    @Test
+    fun bookingFingerprintDelegatesToC08Canonicalization() {
+        val request = CreateBackendBookingRequestDto(
+            seats = 2,
+            pickupPointId = "pickup-1",
+            acceptedConditionsVersion = 4L
+        )
+        val bytes = """{"seats":2,"pickupPointId":"pickup-1","acceptedConditionsVersion":4}"""
+            .toByteArray(Charsets.UTF_8)
+
+        assertEquals(
+            mx.edu.uttt.rutitas.recurring.c08.C08Fingerprint.compute(
+                "CREATE_BOOKING", "trip-1", bytes
+            ),
+            BackendBookingFingerprint.createBooking("trip-1", request)
+        )
+    }
 }

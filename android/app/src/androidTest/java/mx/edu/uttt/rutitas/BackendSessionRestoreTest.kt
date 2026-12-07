@@ -116,7 +116,7 @@ class BackendSessionRestoreTest {
     @Test
     fun unauthorizedClearsOldSession() = runBlocking {
         store.save("token-invalido", 3600L)
-        session.setUser(user)
+        session.beginSession(user)
 
         assertFalse(repository(status = 401).restoreSession())
         assertNull(store.read())

@@ -21,6 +21,7 @@ val backendBaseUrl = System.getenv("RUTITAS_BACKEND_URL")
         "RUTITAS_BACKEND_URL",
         "https://example.invalid/api/v1/"
     )
+val labInt05RecurringHostBaseUrl = "http://10.0.2.2:8086/"
 
 require(
     backendBaseUrl.startsWith("https://") &&
@@ -53,6 +54,8 @@ android {
         buildConfigField("boolean", "DEMO_MODE", "true")
         buildConfigField("boolean", "ALLOW_SYNTHETIC_REGISTRATION", "false")
         buildConfigField("String", "BACKEND_BASE_URL", "\"$backendBaseUrl\"")
+        buildConfigField("String", "RECURRING_BASE_URL", "\"$backendBaseUrl\"")
+        buildConfigField("String", "RECURRING_BACKEND_BASE_URL", "\"$backendBaseUrl\"")
         buildConfigField("String", "BASE_URL", "\"https://example.invalid/api/\"")
         buildConfigField("String", "MAPS_API_KEY", "\"$mapsKey\"")
         manifestPlaceholders["MAPS_API_KEY"] = mapsKey.ifBlank { "NO_KEY_CONFIGURED" }
@@ -85,6 +88,16 @@ android {
                 "BACKEND_BASE_URL",
                 "\"http://10.0.2.2:8082/api/v1/\""
             )
+            buildConfigField(
+                "String",
+                "RECURRING_BASE_URL",
+                "\"http://10.0.2.2:8082/api/v1/\""
+            )
+            buildConfigField(
+                "String",
+                "RECURRING_BACKEND_BASE_URL",
+                "\"http://10.0.2.2:8082/api/v1/\""
+            )
         }
         create("labInt05") {
             initWith(getByName("labInt04"))
@@ -92,12 +105,28 @@ android {
             versionNameSuffix = "-int05"
             buildConfigField("boolean", "ENABLE_MAPS_MOCK", "true")
             buildConfigField("boolean", "ALLOW_SYNTHETIC_REGISTRATION", "true")
+            buildConfigField("boolean", "DRIVER_WRITES_ENABLED", "false")
             isDebuggable = true
             buildConfigField("boolean", "DEMO_MODE", "false")
             buildConfigField(
                 "String",
                 "BACKEND_BASE_URL",
                 "\"http://10.0.2.2:8085/api/v1/\""
+            )
+            buildConfigField(
+                "String",
+                "RECURRING_BASE_URL",
+                "\"${labInt05RecurringHostBaseUrl}api/v1/\""
+            )
+            buildConfigField(
+                "String",
+                "RECURRING_BACKEND_BASE_URL",
+                "\"${labInt05RecurringHostBaseUrl}api/v1/\""
+            )
+            buildConfigField(
+                "String",
+                "RECURRING_HOST_BASE_URL",
+                "\"$labInt05RecurringHostBaseUrl\""
             )
         }
         create("labMapsQa") {
@@ -107,11 +136,11 @@ android {
             isDebuggable = true
             buildConfigField("boolean", "DEMO_MODE", "false")
             buildConfigField("boolean", "ENABLE_MAPS_MOCK", "true")
-            buildConfigField("boolean", "ALLOW_SYNTHETIC_REGISTRATION", "true")
+            buildConfigField("boolean", "ALLOW_SYNTHETIC_REGISTRATION", "false")
             buildConfigField(
                 "String",
                 "BACKEND_BASE_URL",
-                "\"http://10.0.2.2:8086/api/v1/\""
+                "\"http://10.0.2.2:8087/api/v1/\""
             )
         }
         release {

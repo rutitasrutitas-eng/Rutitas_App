@@ -4,8 +4,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import mx.edu.uttt.rutitas.BuildConfig
 import mx.edu.uttt.rutitas.data.BackendBookingIntentStore
+import mx.edu.uttt.rutitas.data.BackendSessionBinding
 import mx.edu.uttt.rutitas.data.BackendSessionState
 import mx.edu.uttt.rutitas.data.PendingBackendBookingIntent
+import mx.edu.uttt.rutitas.data.SecureTokenStore
 import mx.edu.uttt.rutitas.network.BackendBookingDto
 import mx.edu.uttt.rutitas.network.BackendBookingFingerprint
 import mx.edu.uttt.rutitas.network.BackendIdempotencyIssueRequestDto
@@ -25,7 +27,8 @@ import javax.inject.Singleton
 class BackendBookingRepository @Inject constructor(
     private val api: BackendRecurringApiService,
     private val store: BackendBookingIntentStore,
-    private val session: BackendSessionState
+    private val session: BackendSessionState,
+    private val tokenStore: SecureTokenStore
 ) {
     private val mutex = Mutex()
 
@@ -33,14 +36,18 @@ class BackendBookingRepository @Inject constructor(
     private val candidateNetworkEnabled = false
 
     private val environment: String
-        get() = BuildConfig.BACKEND_BASE_URL
+        get() = BuildConfig.RECURRING_BASE_URL
 
-    private fun currentAccountId(): String {
-        val accountId = session.user.value?.id
-        check(!accountId.isNullOrBlank()) {
-            "Se requiere una sesion Backend verificada."
+    private fun currentBinding(expectedSessionRevision: Long? = null): BackendSessionBinding =
+        session.bind(tokenStore.read(), expectedSessionRevision)
+
+    private fun requireCurrent(binding: BackendSessionBinding) {
+        check(
+            session.isCurrent(binding) &&
+                binding.matchesToken(tokenStore.read())
+        ) {
+            "La sesion cambio durante la operacion."
         }
-        return accountId
     }
 
     private fun requireAuthorizedCandidateNetwork() {
@@ -58,9 +65,10 @@ class BackendBookingRepository @Inject constructor(
      */
     suspend fun prepareBooking(
         tripId: String,
-        request: CreateBackendBookingRequestDto
+        request: CreateBackendBookingRequestDto,
+        expectedSessionRevision: Long? = null
     ): PendingBackendBookingIntent = mutex.withLock {
-        val accountId = currentAccountId()
+        val binding = currentBinding(expectedSessionRevision)
 
         val bodyJson = JSONObject().apply {
             put("seats", request.seats)
@@ -77,23 +85,23 @@ class BackendBookingRepository @Inject constructor(
         )
 
         store.prepare(
-            accountId = accountId,
+            accountId = binding.accountId,
             environment = environment,
             resourceId = tripId,
             fingerprint = fingerprint,
             bodyJson = bodyJson
-        )
+        ).also { requireCurrent(binding) }
     }
 
     /**
      * Consulta una intencion existente sin borrarla.
      */
-    suspend fun pendingBooking():
-        PendingBackendBookingIntent? = mutex.withLock {
-        store.loadForAccount(
-            currentAccountId(),
-            environment
-        )
+    suspend fun pendingBooking(
+        expectedSessionRevision: Long? = null
+    ): PendingBackendBookingIntent? = mutex.withLock {
+        val binding = currentBinding(expectedSessionRevision)
+        store.loadForAccount(binding.accountId, environment)
+            .also { requireCurrent(binding) }
     }
 
     /**
@@ -103,9 +111,9 @@ class BackendBookingRepository @Inject constructor(
     suspend fun issueCredential(): Unit = mutex.withLock {
         requireAuthorizedCandidateNetwork()
 
-        val accountId = currentAccountId()
+        val binding = currentBinding()
         val pending = requireNotNull(
-            store.loadForAccount(accountId, environment)
+            store.loadForAccount(binding.accountId, environment)
         )
 
         check(pending.state == "PREPARED")
@@ -113,13 +121,17 @@ class BackendBookingRepository @Inject constructor(
         check(pending.operation == "CREATE_BOOKING")
 
         val response = api.issueIdempotencyKey(
-            BackendIdempotencyIssueRequestDto(
+            authorization = binding.authorizationHeader(),
+            binding = binding,
+            body = BackendIdempotencyIssueRequestDto(
                 intentId = pending.intentId,
                 operation = pending.operation,
                 fingerprint = pending.fingerprint,
                 resourceId = pending.resourceId
             )
         )
+
+        requireCurrent(binding)
 
         check(response.isSuccessful) {
             "Emision no confirmada. Requiere revision manual."
@@ -134,7 +146,7 @@ class BackendBookingRepository @Inject constructor(
         }
 
         store.attachIssuedKey(
-            accountId = accountId,
+            accountId = binding.accountId,
             environment = environment,
             intentId = pending.intentId,
             key = result.idempotencyKey
@@ -151,10 +163,10 @@ class BackendBookingRepository @Inject constructor(
         mutex.withLock {
             requireAuthorizedCandidateNetwork()
 
-            val accountId = currentAccountId()
+            val binding = currentBinding()
 
             val pending = requireNotNull(
-                store.loadForAccount(accountId, environment)
+                store.loadForAccount(binding.accountId, environment)
             )
 
             check(pending.state == "CREDENTIALED") {
@@ -173,16 +185,22 @@ class BackendBookingRepository @Inject constructor(
                     )
 
             store.markSubmissionUncertain(
-                accountId = accountId,
+                accountId = binding.accountId,
                 environment = environment,
                 intentId = pending.intentId
             )
 
+            requireCurrent(binding)
+
             val response = api.createBookingTyped(
                 tripId = pending.resourceId,
+                authorization = binding.authorizationHeader(),
+                binding = binding,
                 key = key,
                 body = request
             )
+
+            requireCurrent(binding)
 
             check(response.isSuccessful) {
                 "Resultado de reserva no confirmado. Reconciliar."

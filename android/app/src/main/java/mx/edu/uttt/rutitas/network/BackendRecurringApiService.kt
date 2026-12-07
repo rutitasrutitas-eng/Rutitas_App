@@ -9,6 +9,8 @@ import retrofit2.http.Header
 import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
+import retrofit2.http.Tag
+import mx.edu.uttt.rutitas.data.BackendSessionBinding
 
 /**
  * Contratos HTTP recurrentes para Testing aislado.
@@ -98,6 +100,8 @@ interface BackendRecurringApiService {
     // Emision de credenciales de idempotencia
     @POST("idempotency/keys")
     suspend fun issueIdempotencyKey(
+        @Header("Authorization") authorization: String,
+        @Tag binding: BackendSessionBinding,
         @Body body: BackendIdempotencyIssueRequestDto
     ): Response<BackendIdempotencyIssueResultDto>
 
@@ -108,6 +112,8 @@ interface BackendRecurringApiService {
     @POST("trips/{id}/bookings")
     suspend fun createBookingTyped(
         @Path("id") tripId: String,
+        @Header("Authorization") authorization: String,
+        @Tag binding: BackendSessionBinding,
         @Header("Idempotency-Key") key: String,
         @Body body: CreateBackendBookingRequestDto
     ): Response<BackendBookingDto>
@@ -119,16 +125,23 @@ interface BackendRecurringApiService {
     // No habilitan conexiones ni operaciones de escritura.
 
     @GET("published-routes")
-    suspend fun listPublishedRoutesTyped():
+    suspend fun listPublishedRoutesTyped(
+        @Header("Authorization") authorization: String,
+        @Tag binding: BackendSessionBinding
+    ):
         Response<BackendPublishedRoutePageReadDto>
 
     @GET("published-routes/{id}/trips")
     suspend fun listTripInstancesTyped(
-        @Path("id") publicationId: String
+        @Path("id") publicationId: String,
+        @Header("Authorization") authorization: String,
+        @Tag binding: BackendSessionBinding
     ): Response<BackendTripPageReadDto>
 
     @GET("trips/{id}")
     suspend fun getTripInstanceTyped(
-        @Path("id") tripId: String
+        @Path("id") tripId: String,
+        @Header("Authorization") authorization: String,
+        @Tag binding: BackendSessionBinding
     ): Response<BackendTripInstanceReadDto>
 }

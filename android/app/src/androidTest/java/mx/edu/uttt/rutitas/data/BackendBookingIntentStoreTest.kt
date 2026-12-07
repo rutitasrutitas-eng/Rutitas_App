@@ -1,6 +1,8 @@
 package mx.edu.uttt.rutitas.data
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import android.content.Context
+import android.content.ContextWrapper
 import mx.edu.uttt.rutitas.network.BackendBookingFingerprint
 import mx.edu.uttt.rutitas.network.CreateBackendBookingRequestDto
 import androidx.test.platform.app.InstrumentationRegistry
@@ -13,8 +15,15 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class BackendBookingIntentStoreTest {
 
-    private val context
+    private val targetContext
         get() = InstrumentationRegistry.getInstrumentation().targetContext
+
+    /** Keep this suite away from any existing lab/app intent in the emulator. */
+    private val context: Context
+        get() = object : ContextWrapper(targetContext) {
+            override fun getSharedPreferences(name: String, mode: Int) =
+                targetContext.getSharedPreferences("android0631_test_$name", mode)
+        }
 
     private val prefsName = "rutitas_backend_booking_intents_v1"
 
@@ -87,6 +96,30 @@ class BackendBookingIntentStoreTest {
                 "testing"
             )
         }
+    }
+
+    @Test
+    fun rejectsDifferentEnvironmentWithoutErasingIntent() {
+        prepare()
+
+        assertThrows(IllegalStateException::class.java) {
+            store().loadForAccount("test-user-1", "production")
+        }
+        assertNotNull(store().loadForAccount("test-user-1", "testing"))
+    }
+
+    @Test
+    fun persistedPreferencesContainOnlyEncryptedPayloadAndIv() {
+        prepare()
+        val values = context.getSharedPreferences(prefsName, android.content.Context.MODE_PRIVATE)
+            .all
+
+        assertEquals(setOf("encrypted", "iv"), values.keys)
+        val persisted = values.values.joinToString(" ")
+        assertFalse(persisted.contains("test-user-1"))
+        assertFalse(persisted.contains("trip-1"))
+        assertFalse(persisted.contains("pickup-1"))
+        assertFalse(persisted.contains("acceptedConditionsVersion"))
     }
 
     @Test

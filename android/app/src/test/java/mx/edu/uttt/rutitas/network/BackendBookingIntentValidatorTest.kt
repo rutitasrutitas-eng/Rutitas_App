@@ -61,4 +61,23 @@ class BackendBookingIntentValidatorTest {
             )
         }
     }
+
+    @Test
+    fun canonicalC08FingerprintAcceptsEquivalentWhitespace() {
+        val whitespaceChanged = "{ \"seats\":2,\"pickupPointId\":\"pickup-1\",\"acceptedConditionsVersion\":4}"
+
+        assertEquals(
+            validRequest,
+            BackendBookingIntentValidator.validate("trip-1", whitespaceChanged, fingerprint)
+        )
+    }
+
+    @Test
+    fun duplicateJsonKeysAreRejectedBeforeModelConversion() {
+        val duplicate = """{"seats":1,"seats":2,"pickupPointId":"pickup-1","acceptedConditionsVersion":4}"""
+
+        assertThrows(IllegalArgumentException::class.java) {
+            BackendBookingIntentValidator.validate("trip-1", duplicate, fingerprint)
+        }
+    }
 }

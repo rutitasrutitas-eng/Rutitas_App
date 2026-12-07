@@ -1,6 +1,7 @@
 package mx.edu.uttt.rutitas.network
 
-import java.security.MessageDigest
+import com.google.gson.JsonObject
+import mx.edu.uttt.rutitas.recurring.c08.C08Fingerprint
 
 /**
  * Fingerprint candidato OpenAPI 0.3.
@@ -10,58 +11,39 @@ import java.security.MessageDigest
  */
 object BackendBookingFingerprint {
 
-    private val idPattern = Regex("^[A-Za-z0-9_-]{1,64}$")
-
     fun canonicalCreateBooking(
         tripId: String,
         request: CreateBackendBookingRequestDto
-    ): String {
-        require(idPattern.matches(tripId)) { "ID de viaje invalido." }
-        require(idPattern.matches(request.pickupPointId)) {
-            "ID de abordaje invalido."
-        }
+    ): String = C08Fingerprint.canonical(
+        operation = "CREATE_BOOKING",
+        resourceId = tripId,
+        body = bookingBody(request)
+    )
 
-        val payload = "{\"acceptedConditionsVersion\":" +
-            request.acceptedConditionsVersion +
-            ",\"pickupPointId\":\"" + request.pickupPointId +
-            "\",\"seats\":" + request.seats + "}"
+    fun canonicalCancelBooking(bookingId: String): String =
+        C08Fingerprint.canonical("CANCEL_BOOKING", bookingId, null)
 
-        return "{\"contract\":\"0.3\"," +
-            "\"method\":\"POST\"," +
-            "\"operation\":\"CREATE_BOOKING\"," +
-            "\"path\":\"/api/v1/trips/$tripId/bookings\"," +
-            "\"payload\":$payload," +
-            "\"resourceId\":\"$tripId\"}"
-    }
-
-    fun canonicalCancelBooking(bookingId: String): String {
-        require(idPattern.matches(bookingId)) {
-            "ID de reserva invalido."
-        }
-
-        return "{\"contract\":\"0.3\"," +
-            "\"method\":\"POST\"," +
-            "\"operation\":\"CANCEL_BOOKING\"," +
-            "\"path\":\"/api/v1/bookings/$bookingId/cancel\"," +
-            "\"payload\":null," +
-            "\"resourceId\":\"$bookingId\"}"
-    }
-
-    fun sha256(canonical: String): String {
-        val bytes = MessageDigest.getInstance("SHA-256")
-            .digest(canonical.toByteArray(Charsets.UTF_8))
-
-        return bytes.joinToString("") {
-            "%02x".format(it.toInt() and 0xff)
-        }
-    }
+    private fun bookingBody(
+        request: CreateBackendBookingRequestDto
+    ): ByteArray = JsonObject().apply {
+        addProperty("seats", request.seats)
+        addProperty("pickupPointId", request.pickupPointId)
+        addProperty(
+            "acceptedConditionsVersion",
+            request.acceptedConditionsVersion
+        )
+    }.toString().toByteArray(Charsets.UTF_8)
 
     fun createBooking(
         tripId: String,
         request: CreateBackendBookingRequestDto
-    ): String = sha256(canonicalCreateBooking(tripId, request))
+    ): String = C08Fingerprint.compute(
+        "CREATE_BOOKING",
+        tripId,
+        bookingBody(request)
+    )
 
     fun cancelBooking(
         bookingId: String
-    ): String = sha256(canonicalCancelBooking(bookingId))
+    ): String = C08Fingerprint.compute("CANCEL_BOOKING", bookingId, null)
 }

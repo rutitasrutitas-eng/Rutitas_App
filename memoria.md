@@ -180,3 +180,31 @@ Fuentes detalladas: [documentos consultados](docs/fuentes-consultadas.md). Estad
 - Resultado local final: `lintDebug`, `testDebugUnitTest` (6/6), `assembleDebug`, `assembleDebugAndroidTest`, `connectedDebugAndroidTest` (19/19 en Rutitas_Audit_API_37), y `scripts/verify_project.py` aprobados. Primera corrida instrumentada: 17/18 por comparación de código UUID con diferente uso de mayúsculas; se corrigió y repitió. Una corrida se interrumpió por un fallo nativo de Java 17; la repetición con `-XX:TieredStopAtLevel=1` aprobó.
 - Room v5 conserva datos anteriores mediante migración explícita; datos históricos con propietario NULL no se atribuyen por nombre. DEMO y rutas públicas se mantienen. Las pruebas no acreditan autenticación ni borrado remoto, ni migraciones Room 1/2.
 - GitHub Actions, Gitleaks, SHA final y URL del PR: pendientes de verificación tras publicar la rama. Revisión funcional a cargo de Ame y el equipo. Sin merge, distribución Play, cambios de secretos ni entornos.
+
+## Autorización experimental local — 2026-12-07
+DaRa autorizó por escrito el experimento Android `labInt05` de conductor recurrente y la corrección binaria de fixtures PUSH P1. La trazabilidad, alcance y exclusiones están en `docs/android-006/ANDROID006_LabInt05_Conductor.md`. La autorización es local y experimental; no ratifica la Constitución móvil, ANDROID-006, OpenAPI v0.3 ni Gate SDD-1. No se autoriza merge, operación productiva, Firebase ni cambio de Backend/Room.
+
+### Resultado experimental de conductor — 2026-12-07
+- Implementado cliente C08 de publicación/edición/salida `SCHEDULED`, lecturas owner y reservas con proyección minimizada, y pantalla aislada en `labInt05`.
+- `testLabInt05UnitTest`: 122/122 PASS; `lintLabInt05`: PASS, 0 errores y 83 advertencias; `assembleLabInt05`: PASS. APK instalado y pantalla de conductor abierta en emulador; capturas fuera del repositorio, referenciadas en el anexo.
+- PUSH P1: dos fixtures restaurados de blobs originales (442 bytes, 15 LF, sin CR/BOM); causas de longitud corregidas mediante `.gitattributes` más restauración byte-exact, sin cambiar resultados esperados.
+- Backend local no conectado desde la pantalla y no se ejecutaron escrituras; contrato candidato mantiene Gate SDD-1 no aprobado/C08 pendiente. Prueba host actor-a `NOT_RUN`. `.NET tests` continúa `BLOCKED` por Windows App Control `0x800711C7`; no se eludió.
+- Sin push/PR: la CI existente no compila el source set `labInt05`, y el almacenamiento de artefactos de Actions no fue inspeccionado, así que no se acreditó costo cero de operación remota. No se modificó Backend ni servicios externos.
+
+### Validación final de consolidación labInt05 — 2026-12-07
+
+- Se preservan los commits aceptados `f95497b9ce52722c719ded6dbf18c8cdd3790ea6` y `61b46e1036ebe8d2f199d2b80caf894a3fee131b`.
+- Después de localizar el SDK Android existente, se ejecutó `:app:testLabInt05UnitTest :app:lintLabInt05 :app:assembleLabInt05`: **124/124 JUnit PASS**, 0 fallidas, 0 errores, 0 omitidas; lint PASS, 0 errores y 83 advertencias; assemble PASS. El primer intento no arrancó por falta de `ANDROID_HOME`; se repitió con el SDK existente sin modificar `local.properties` ni incluir rutas locales en Git.
+- El flujo sintético conductor + dos pasajeros se cubrió solo con MockWebServer, reutilizando los clientes C08 existentes. No se llamó al host ni se ejecutaron mutaciones conectadas; las mutaciones del conductor permanecen bloqueadas con `DRIVER_WRITES_ENABLED=false`.
+- Backend y recurrencia están centralizados en `8085` y `8086`; Maps Mock `8087` sigue sin endpoint separado en el cliente de Ame y requiere confirmación. No se cambió su destino.
+- `scripts/verify_project.py` y `git diff --check` PASS. CI remoto NOT_RUN; workflow manual preparado sin APK/artefactos/caché persistente y no activado. Sin push, PR, merge, despliegue ni uso de servicios externos.
+- Detalles: `docs/android-006/ANDROID006_Consolidacion_Compatibilidad.md` y `docs/android-006/tasks.md`. Gate SDD-1 continúa NO APROBADO.
+
+### Consolidación de evidencia QA-001 ANDROID-067.23–.34 — 2026-12-07
+- Paquete aportado por coordinación: SHA-256 `06e4759d03cd665aa1060eef2493bf248cbd65ab9d3c1deb8c5d43fb426e0079`; CRC validado. Checkpoint .23 reporta 100/100; evidencia posterior reporta 104/104. Son snapshots históricos distintos, no se presentan como el resultado final.
+- Actualización local: se conserva `BackendBookingIntentStore` cifrado de Ame sin duplicarlo. No se amplía su esquema para comandos C08: hoy valida `CREATE_BOOKING` regular y no existe endpoint autorizado de reconciliación. La recuperación C08 tras reinicio permanece bloqueada.
+- Seguridad de sesión: login/restore incrementa generación; perfil actualiza solo la misma identidad. Los repositorios descartan respuestas GET/PATCH tardías cuando cambian generación/token; interceptor rechaza requests recurrentes obsoletos antes de enviar.
+- Gradle: aliases recurrentes centralizados; labInt05 usa Backend 8085/recurrencia 8086. labMapsQa configura Backend/origen QA 8087 y mantiene recurrencia 8086; `ALLOW_SYNTHETIC_REGISTRATION=false` fuera de labInt05. No se afirma servicio Maps separado sin confirmación.
+- Regresión local repetida: JUnit labInt05 146/146 y labMapsQa 134/134; lint, assemble de ambas variantes, compilación de AndroidTest y 23 pruebas instrumentadas focales PASS. APK debug experimental local, sin distribución. CI remoto y hosts no consultados.
+- El incremento actualizado conserva pantallas/ViewModels de Ame y C08; driver writes continúan `false`; no se importaron `.git`, backups, logs ni temporales. Gate SDD-1 sigue NO APROBADO; sin push/PR/merge/deployment ni gastos.
+- Evidencia detallada: `docs/android-006/QA001_Consolidacion_06723_06734.md`.

@@ -65,7 +65,7 @@ class BackendAuthRepository @Inject constructor(
                 response.accessToken,
                 response.expiresIn
             )
-            backendSession.setUser(response.user)
+            backendSession.beginSession(response.user)
         }
 
         return response.user
@@ -115,7 +115,7 @@ class BackendAuthRepository @Inject constructor(
                 if (tokenStore.read() != requestedToken) {
                     false
                 } else {
-                    backendSession.setUser(user)
+                    backendSession.beginSession(user)
                     true
                 }
             }

@@ -3,7 +3,9 @@ package mx.edu.uttt.rutitas.repository
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import mx.edu.uttt.rutitas.BuildConfig
+import mx.edu.uttt.rutitas.data.BackendSessionBinding
 import mx.edu.uttt.rutitas.data.BackendSessionState
+import mx.edu.uttt.rutitas.data.SecureTokenStore
 import mx.edu.uttt.rutitas.network.BackendPublishedRoutePageReadDto
 import mx.edu.uttt.rutitas.network.BackendRecurringApiService
 import mx.edu.uttt.rutitas.network.BackendTripInstanceReadDto
@@ -22,19 +24,23 @@ import javax.inject.Singleton
 @Singleton
 class BackendRecurringReadRepository @Inject constructor(
     private val api: BackendRecurringApiService,
-    private val session: BackendSessionState
+    private val session: BackendSessionState,
+    private val tokenStore: SecureTokenStore
 ) {
     private val mutex = Mutex()
 
     private val candidateReadEnabled = false
 
-    private fun requireTestingAccess() {
+    private fun currentBinding(expectedSessionRevision: Long? = null): BackendSessionBinding =
+        session.bind(tokenStore.read(), expectedSessionRevision)
+
+    private fun requireTestingAccess(binding: BackendSessionBinding) {
         check(BuildConfig.DEBUG && !BuildConfig.DEMO_MODE) {
             "Las consultas recurrentes solo se admiten en Testing."
         }
 
-        check(!session.user.value?.id.isNullOrBlank()) {
-            "Se requiere una sesion Backend verificada."
+        check(session.isCurrent(binding) && binding.matchesToken(tokenStore.read())) {
+            "Se requiere una sesion Backend vigente."
         }
 
         check(candidateReadEnabled) {
@@ -55,44 +61,64 @@ class BackendRecurringReadRepository @Inject constructor(
         }
     }
 
-    suspend fun publications(): BackendPublishedRoutePageReadDto =
+    suspend fun publications(
+        expectedSessionRevision: Long? = null
+    ): BackendPublishedRoutePageReadDto =
         mutex.withLock {
-            requireTestingAccess()
+            val binding = currentBinding(expectedSessionRevision)
+            requireTestingAccess(binding)
 
             requireSuccess(
-                api.listPublishedRoutesTyped(),
+                api.listPublishedRoutesTyped(
+                    authorization = binding.authorizationHeader(),
+                    binding = binding
+                ),
                 "consulta de publicaciones"
-            )
+            ).also { requireTestingAccess(binding) }
         }
 
     suspend fun trips(
-        publicationId: String
+        publicationId: String,
+        expectedSessionRevision: Long? = null
     ): BackendTripPageReadDto = mutex.withLock {
         require(publicationId.matches(Regex("[A-Za-z0-9_-]{1,64}"))) {
             "Identificador de publicacion invalido."
         }
 
-        requireTestingAccess()
+        val binding = currentBinding(expectedSessionRevision)
+        requireTestingAccess(binding)
 
         requireSuccess(
-            api.listTripInstancesTyped(publicationId),
+            api.listTripInstancesTyped(
+                publicationId = publicationId,
+                authorization = binding.authorizationHeader(),
+                binding = binding
+            ),
             "consulta de viajes"
-        )
+        ).also { requireTestingAccess(binding) }
     }
 
     suspend fun tripDetail(
-        tripId: String
+        tripId: String,
+        expectedSessionRevision: Long? = null
     ): BackendTripInstanceReadDto = mutex.withLock {
         require(tripId.matches(Regex("[A-Za-z0-9_-]{1,64}"))) {
             "Identificador de viaje invalido."
         }
 
-        requireTestingAccess()
+        val binding = currentBinding(expectedSessionRevision)
+        requireTestingAccess(binding)
 
         val trip = requireSuccess(
-            api.getTripInstanceTyped(tripId),
+            api.getTripInstanceTyped(
+                tripId = tripId,
+                authorization = binding.authorizationHeader(),
+                binding = binding
+            ),
             "detalle del viaje"
         )
+
+        requireTestingAccess(binding)
 
         check(trip.tripInstanceId == tripId) {
             "El Backend devolvio un viaje diferente al solicitado."

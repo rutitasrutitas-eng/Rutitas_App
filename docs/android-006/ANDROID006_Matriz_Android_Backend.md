@@ -190,3 +190,24 @@ Backend valida el ultimo asiento al reservar.
 La capacidad y el horario de una salida con reservas
 no podran editarse silenciosamente. Las reglas precisas
 de reprogramacion requieren conciliacion y ratificacion.
+
+## 11. Excepción de implementación local experimental — 2026-12-07
+La autorización escrita de DaRa permite ejecutar los requisitos `LAB-REC-DRIVER-01..05` y `LAB-PUSH-REG-01` definidos en [`ANDROID006_LabInt05_Conductor.md`](ANDROID006_LabInt05_Conductor.md). El código nuevo queda aislado en `labInt05`; el Backend OpenAPI v0.3 continúa siendo candidato. La lectura de reservas de conductor presenta solo estado y asientos. No se cubren cancelación integral, reprogramación ni recuperación persistente. Esta excepción no cambia el estado ANDROID-006, las decisiones pendientes ni Gate SDD-1.
+
+Validación local 2026-12-07: `testLabInt05UnitTest` 122/122; `lintLabInt05` PASS (0 errores, 83 advertencias del conjunto); `assembleLabInt05` PASS; APK instalado y modo conductor abierto en emulador. Los dos vectores PUSH comparan byte por byte con sus blobs `HEAD` de 442 bytes. Las pruebas HTTP con MockWebServer pasan; el host recurrente no se conectó y las escrituras conectadas no se habilitan mientras el gate candidato indique `x-gate-sdd-1: NOT_APPROVED` y C08 siga pendiente. Evidencia visual sanitizada y hashes se encuentran referenciados en el anexo experimental; no se incluyen códigos o tokens.
+
+## 12. Continuación de consolidación autorizada — 2026-12-07
+Matriz de compatibilidad entre DTO/clientes recurrentes y componentes de Ame: [`ANDROID006_Consolidacion_Compatibilidad.md`](ANDROID006_Consolidacion_Compatibilidad.md). La decisión no integra ni adapta Room/UI principal; los modelos recurrentes (`String` IDs y TripInstance) no son equivalentes a `Route`/`Booking` DEMO (`Long` IDs y repositorio local).
+
+Verificación de puertos: Backend `8085` PASS; recurrencia `8086` centralizada como `BuildConfig.RECURRING_HOST_BASE_URL` (de la que deriva `RECURRING_BASE_URL`) para llamadas API y sesión sintética. Maps Mock independiente `8087` no configurado: los endpoints de Maps están hoy en `BackendApiService` vía el Backend `8085`. Se deja como discrepancia para Mark/Ame; no se cambió el diseño de su cliente.
+
+Las escrituras de conductor quedan protegidas por `DRIVER_WRITES_ENABLED=false` y handlers defensivos. La integración con dos pasajeros es MockWebServer local; no ejecuta la operación contra host. Regresión final: 124/124 JUnit, lint PASS (0 errores, 83 advertencias), assemble PASS, `scripts/verify_project.py` PASS y `git diff --check` PASS. El workflow `labint05-check.yml` es manual, omite APK y caché persistente, y no se activó ni publicó. Gate SDD-1 permanece NO APROBADO.
+
+## Addendum QA-001 — ANDROID-067.23–.34 (2026-12-07)
+
+Esta actualización local documenta el código consolidado y no ratifica el contrato candidato ni Gate SDD-1. El checkpoint de .23 informó 100/100; el log posterior informó 104/104. La regresión de este candidato está desglosada en `QA001_Consolidacion_06723_06734.md`.
+
+- Se conserva la canonicalización C08. `BackendBookingIntentStore` permanece como único almacén AES-GCM/Keystore para el flujo regular `CREATE_BOOKING`; no se copia ni se extiende al flujo recurrente. Persistencia y reconciliación C08 tras reinicio quedan bloqueadas por falta de contrato y endpoint aprobados.
+- Login/restore abre una generación nueva; perfil solo puede actualizar la identidad activa. Respuestas GET/PATCH tardías y bindings recurrentes obsoletos se descartan antes de aplicarse/enviarse.
+- Gradle compone los puertos por variante: `labInt05` Backend 8085 + recurrencia 8086; `labMapsQa` origen Backend/QA 8087 + recurrencia 8086. La configuración 8087 no acredita un servidor Maps disponible ni un cliente separado.
+- JUnit repetido: 146/146 `labInt05`, 134/134 `labMapsQa`; todos los fallos/errores/omitidos en cero. Driver writes continúan deshabilitadas.

@@ -40,7 +40,7 @@ class BackendUnauthorizedInterceptorTest {
             createdAt = "2026-11-16T12:00:00Z"
         )
 
-        if (verifySession) session.setUser(user("A"))
+        if (verifySession) session.beginSession(user("A"))
 
         try {
             store.save("token-usuario-A", 3600L)
@@ -51,7 +51,7 @@ class BackendUnauthorizedInterceptorTest {
                 .addInterceptor(Interceptor { chain ->
                     if (replaceToken) {
                         store.save("token-usuario-B", 3600L)
-                        if (verifySession) session.setUser(user("B"))
+                        if (verifySession) session.beginSession(user("B"))
                     }
 
                     Response.Builder()

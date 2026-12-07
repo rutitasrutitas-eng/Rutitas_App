@@ -28,6 +28,7 @@ class BackendProfileRepository @Inject constructor(
         val token = synchronized(tokenStore) {
             tokenStore.read()
         } ?: error("No existe una sesion activa.")
+        val sessionRevision = session.currentRevision()
 
         val profile = api.getMyProfile()
 
@@ -35,7 +36,11 @@ class BackendProfileRepository @Inject constructor(
             check(tokenStore.read() == token) {
                 "La sesion cambio durante la consulta."
             }
-            session.setUser(profile)
+            check(session.ifCurrentRevision(sessionRevision) {
+                session.setUser(profile)
+            }) {
+                "La sesion cambio durante la consulta."
+            }
         }
 
         return profile
@@ -77,6 +82,7 @@ class BackendProfileRepository @Inject constructor(
         val token = synchronized(tokenStore) {
             tokenStore.read()
         } ?: error("No existe una sesion activa.")
+        val sessionRevision = session.currentRevision()
 
         val body = request.toString().toRequestBody(
             "application/json; charset=utf-8".toMediaType()
@@ -87,7 +93,11 @@ class BackendProfileRepository @Inject constructor(
             check(tokenStore.read() == token) {
                 "La sesion cambio durante la actualizacion."
             }
-            session.setUser(updated)
+            check(session.ifCurrentRevision(sessionRevision) {
+                session.setUser(updated)
+            }) {
+                "La sesion cambio durante la actualizacion."
+            }
         }
 
         return updated

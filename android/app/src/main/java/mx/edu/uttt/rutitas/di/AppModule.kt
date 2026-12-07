@@ -13,6 +13,7 @@ import mx.edu.uttt.rutitas.network.ApiService
 import mx.edu.uttt.rutitas.network.BackendApiService
 import mx.edu.uttt.rutitas.network.BackendRecurringApiService
 import mx.edu.uttt.rutitas.network.BackendAuthInterceptor
+import mx.edu.uttt.rutitas.network.BackendRecurringSessionInterceptor
 import mx.edu.uttt.rutitas.network.BackendUnauthorizedInterceptor
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -83,17 +84,20 @@ object NetworkModule {
     fun backendRecurringApi(
         retrofit: Retrofit,
         client: OkHttpClient,
-        authInterceptor: BackendAuthInterceptor,
+        sessionInterceptor: BackendRecurringSessionInterceptor,
         unauthorizedInterceptor: BackendUnauthorizedInterceptor
     ): BackendRecurringApiService {
         val backendClient = client.newBuilder()
             .callTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
-            .addInterceptor(authInterceptor)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .retryOnConnectionFailure(false)
+            .addInterceptor(sessionInterceptor)
             .addInterceptor(unauthorizedInterceptor)
             .build()
 
         return retrofit.newBuilder()
-            .baseUrl(BuildConfig.BACKEND_BASE_URL)
+            .baseUrl(BuildConfig.RECURRING_BACKEND_BASE_URL)
             .client(backendClient)
             .build()
             .create(BackendRecurringApiService::class.java)
