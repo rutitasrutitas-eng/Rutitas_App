@@ -5,6 +5,7 @@
 **Rama:** `codex/android-0631-consolidation`
 **Snapshot base:** `eacbd9de5f6c3c89f73a01e87c19a087140812b7`
 **Base común:** `4a4134cabfbb71f28d6306acdc0fa1b57a33231c`
+**Commit local de integración y código validado:** `117665c4a330e91fc24eae15bc25fb8b9dd0e4a8` (merge local con padres snapshot y C08).
 **C08 preservado:** `90474cd06e183fef534cb6c89ea4380dee31b55f` (incluye los commits `f95497b9ce52722c719ded6dbf18c8cdd3790ea6` y `61b46e1036ebe8d2f199d2b80caf894a3fee131b`).
 
 ## Procedencia y manejo del paquete

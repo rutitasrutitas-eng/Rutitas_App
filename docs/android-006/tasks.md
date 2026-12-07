@@ -17,7 +17,7 @@
 | T-09 Integrar checkpoint y registros QA-001 sin importar respaldos/logs/temporales | Completada | Snapshot ANDROID-067.23 y patch/registros posteriores contrastados; ZIP CRC/SHA verificados. No se importaron `.git`, `.bak`, logs ni temporales. 100/100 checkpoint y 104/104 posterior se mantienen como evidencia histórica separada. |
 | T-10 Aislar sesión/account y descartar respuestas tardías | Completada localmente | `BackendSessionState` usa generación por login/restore; actualización de perfil conserva identidad. GET/PATCH rechazan resultado tardío ante cambio de token/generación; interceptor recurrente rechaza bindings obsoletos antes del envío. Pruebas unitarias focales PASS. |
 | T-11 Conciliar Gradle, puertos y test source sets | Completada parcialmente | Aliases de recurrencia, 8085/8086 en labInt05 y 8087/8086 en labMapsQa; suites exclusivas se mueven a `src/testLabInt05`. El servicio real de Maps en 8087 queda por confirmar. |
-| T-12 Regresión posterior al checkpoint | Completada localmente | LabInt05 146/146; LabMapsQa 134/134; lint, assemble de ambas variantes, compileDebugAndroidTestKotlin y 23 pruebas instrumentadas focales PASS. CI remoto/host NOT_RUN. |
+| T-12 Regresión posterior al checkpoint | Completada localmente | Código validado y merge local `117665c4a330e91fc24eae15bc25fb8b9dd0e4a8`: LabInt05 146/146; LabMapsQa 134/134; lint, assemble de ambas variantes, compileDebugAndroidTestKotlin y 23 pruebas instrumentadas focales PASS. CI remoto/host NOT_RUN. |
 
 ## Criterios de salida
 

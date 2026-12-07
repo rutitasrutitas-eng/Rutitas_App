@@ -208,3 +208,4 @@ DaRa autorizó por escrito el experimento Android `labInt05` de conductor recurr
 - Regresión local repetida: JUnit labInt05 146/146 y labMapsQa 134/134; lint, assemble de ambas variantes, compilación de AndroidTest y 23 pruebas instrumentadas focales PASS. APK debug experimental local, sin distribución. CI remoto y hosts no consultados.
 - El incremento actualizado conserva pantallas/ViewModels de Ame y C08; driver writes continúan `false`; no se importaron `.git`, backups, logs ni temporales. Gate SDD-1 sigue NO APROBADO; sin push/PR/merge/deployment ni gastos.
 - Evidencia detallada: `docs/android-006/QA001_Consolidacion_06723_06734.md`.
+- Commit local de integración (padres: snapshot `eacbd9de5f6c3c89f73a01e87c19a087140812b7` y C08 `90474cd06e183fef534cb6c89ea4380dee31b55f`): `117665c4a330e91fc24eae15bc25fb8b9dd0e4a8`. Sin operaciones remotas.
