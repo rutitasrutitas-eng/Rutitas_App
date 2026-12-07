@@ -27,6 +27,7 @@ import mx.edu.uttt.rutitas.ui.components.RutitasTopBar
 import mx.edu.uttt.rutitas.ui.components.PrimaryButton
 import mx.edu.uttt.rutitas.ui.components.InfoCard
 import mx.edu.uttt.rutitas.ui.theme.RColors
+import java.time.LocalDate
 
 private val rutitasBlue = RColors.Blue
 private val rutitasNavy = RColors.Text
@@ -53,6 +54,9 @@ fun BackendRecurringTripsScreen(
     var showQaPreview058 by remember {
         mutableStateOf(false)
     }
+    val initialDate = remember { LocalDate.now().toString() }
+    var tripRangeFrom by remember { mutableStateOf(initialDate) }
+    var tripRangeTo by remember { mutableStateOf(initialDate) }
 
     Scaffold(
         topBar = {
@@ -105,6 +109,26 @@ fun BackendRecurringTripsScreen(
                                 "permanecen protegidas hasta su habilitacion en Testing.",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFF475569)
+                        )
+
+                        Text(
+                            text = "Periodo de salidas (máximo 30 días)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = rutitasNavy
+                        )
+                        OutlinedTextField(
+                            value = tripRangeFrom,
+                            onValueChange = { if (it.length <= 10) tripRangeFrom = it },
+                            label = { Text("Desde (AAAA-MM-DD)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = tripRangeTo,
+                            onValueChange = { if (it.length <= 10) tripRangeTo = it },
+                            label = { Text("Hasta (AAAA-MM-DD)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
                         )
 
                         PrimaryButton(
@@ -190,7 +214,11 @@ fun BackendRecurringTripsScreen(
                     enabled = !ui.loading &&
                         publication.status == "PUBLISHED",
                     onSelect = {
-                        vm.selectPublication(publication.publishedRouteId)
+                        vm.selectPublication(
+                            publication.publishedRouteId,
+                            tripRangeFrom,
+                            tripRangeTo
+                        )
                     }
                 )
             }

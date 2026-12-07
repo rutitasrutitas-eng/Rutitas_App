@@ -1,6 +1,9 @@
 package mx.edu.uttt.rutitas.network
 
 import kotlinx.coroutines.runBlocking
+import mx.edu.uttt.rutitas.data.BackendSessionBinding
+import mx.edu.uttt.rutitas.data.BackendSessionState
+import mx.edu.uttt.rutitas.data.SecureTokenStore
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -12,11 +15,13 @@ import retrofit2.HttpException
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.TimeUnit
+import org.mockito.Mockito
 
 class MapsMockHttpTest {
 
     private lateinit var server: MockWebServer
-    private lateinit var api: BackendApiService
+    private lateinit var api: MapsMockApiService
+    private lateinit var binding: BackendSessionBinding
 
     @Before
     fun setUp() {
@@ -25,13 +30,17 @@ class MapsMockHttpTest {
 
         // JWT sintetico solo para verificar transporte HTTP.
         // No sustituye BackendAuthInterceptor ni una sesion real.
+        val session = BackendSessionState().apply {
+            beginSession(BackendUserDto(
+                "maps-test-account", "maps@example.invalid", "Synthetic", null,
+                "USER", "2026-01-01T00:00:00Z"
+            ))
+        }
+        val tokenStore = Mockito.mock(SecureTokenStore::class.java)
+        Mockito.`when`(tokenStore.read()).thenReturn("test-maps-jwt")
+        binding = session.bind("test-maps-jwt")
         val client = OkHttpClient.Builder()
-            .addInterceptor { chain ->
-                val request = chain.request().newBuilder()
-                    .header("Authorization", "Bearer test-maps-jwt")
-                    .build()
-                chain.proceed(request)
-            }
+            .addInterceptor(BackendRecurringSessionInterceptor(session, tokenStore))
             .build()
 
         api = Retrofit.Builder()
@@ -39,7 +48,7 @@ class MapsMockHttpTest {
             .client(client)
             .addConverterFactory(GsonConverterFactory.create())
             .build()
-            .create(BackendApiService::class.java)
+            .create(MapsMockApiService::class.java)
     }
 
     @After
@@ -76,7 +85,7 @@ class MapsMockHttpTest {
           }
         """.trimIndent())
 
-        val result = api.mapsSearch("MOCK", limit = 1)
+        val result = api.search(binding.authorizationHeader(), binding, "MOCK", limit = 1)
         val request = recorded()
 
         assertEquals("GET", request.method)
@@ -101,7 +110,7 @@ class MapsMockHttpTest {
           }
         """.trimIndent())
 
-        val result = api.mapsGeocode("Direccion sintetica A")
+        val result = api.geocode(binding.authorizationHeader(), binding, "Direccion sintetica A")
         val request = recorded()
 
         assertEquals("GET", request.method)
@@ -126,7 +135,7 @@ class MapsMockHttpTest {
           }
         """.trimIndent())
 
-        val result = api.mapsReverseGeocode(20.01, -99.01)
+        val result = api.reverseGeocode(binding.authorizationHeader(), binding, 20.01, -99.01)
         val request = recorded()
 
         assertEquals("GET", request.method)
@@ -156,8 +165,10 @@ class MapsMockHttpTest {
           }
         """.trimIndent())
 
-        val result = api.mapsDirections(
-            MapsDirectionsRequestDto(
+        val result = api.directions(
+            authorization = binding.authorizationHeader(),
+            binding = binding,
+            request = MapsDirectionsRequestDto(
                 origin = MapsCoordinateDto(20.0, -99.0),
                 destination = MapsCoordinateDto(20.02, -99.02),
                 travelMode = "driving"
@@ -189,7 +200,7 @@ class MapsMockHttpTest {
         )
 
         try {
-            api.mapsSearch("MOCK")
+            api.search(binding.authorizationHeader(), binding, "MOCK")
             fail("Se esperaba HTTP 401")
         } catch (exception: HttpException) {
             assertEquals(401, exception.code())
@@ -209,7 +220,7 @@ class MapsMockHttpTest {
         )
 
         try {
-            api.mapsGeocode("Direccion sintetica A")
+            api.geocode(binding.authorizationHeader(), binding, "Direccion sintetica A")
             fail("Se esperaba HTTP 503")
         } catch (exception: HttpException) {
             assertEquals(503, exception.code())

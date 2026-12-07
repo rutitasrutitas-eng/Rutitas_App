@@ -96,7 +96,7 @@ class BackendRecurringTripsViewModel @Inject constructor(
         }
     }
 
-    fun selectPublication(publicationId: String) {
+    fun selectPublication(publicationId: String, from: String, to: String) {
         if (mutableState.value.loading) return
 
         val publication = mutableState.value.publications
@@ -123,6 +123,8 @@ class BackendRecurringTripsViewModel @Inject constructor(
             try {
                 val page = repository.trips(
                     publicationId,
+                    from = from,
+                    to = to,
                     expectedSessionRevision = revision
                 )
 

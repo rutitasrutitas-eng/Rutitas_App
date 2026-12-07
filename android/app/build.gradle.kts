@@ -22,6 +22,7 @@ val backendBaseUrl = System.getenv("RUTITAS_BACKEND_URL")
         "https://example.invalid/api/v1/"
     )
 val labInt05RecurringHostBaseUrl = "http://10.0.2.2:8086/"
+val labInt05MapsHostBaseUrl = "http://10.0.2.2:8087/"
 
 require(
     backendBaseUrl.startsWith("https://") &&
@@ -56,6 +57,7 @@ android {
         buildConfigField("String", "BACKEND_BASE_URL", "\"$backendBaseUrl\"")
         buildConfigField("String", "RECURRING_BASE_URL", "\"$backendBaseUrl\"")
         buildConfigField("String", "RECURRING_BACKEND_BASE_URL", "\"$backendBaseUrl\"")
+        buildConfigField("String", "MAPS_MOCK_BASE_URL", "\"$backendBaseUrl\"")
         buildConfigField("String", "BASE_URL", "\"https://example.invalid/api/\"")
         buildConfigField("String", "MAPS_API_KEY", "\"$mapsKey\"")
         manifestPlaceholders["MAPS_API_KEY"] = mapsKey.ifBlank { "NO_KEY_CONFIGURED" }
@@ -110,6 +112,11 @@ android {
             buildConfigField("boolean", "DEMO_MODE", "false")
             buildConfigField(
                 "String",
+                "MAPS_MOCK_BASE_URL",
+                "\"${labInt05MapsHostBaseUrl}api/v1/\""
+            )
+            buildConfigField(
+                "String",
                 "BACKEND_BASE_URL",
                 "\"http://10.0.2.2:8085/api/v1/\""
             )
@@ -140,7 +147,7 @@ android {
             buildConfigField(
                 "String",
                 "BACKEND_BASE_URL",
-                "\"http://10.0.2.2:8087/api/v1/\""
+                "\"http://10.0.2.2:8085/api/v1/\""
             )
         }
         release {

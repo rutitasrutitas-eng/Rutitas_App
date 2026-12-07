@@ -6,16 +6,16 @@ import org.junit.Test
 import java.net.URI
 
 class RecurringPortConfigurationTest {
-    @Test fun labVariantsKeepBackendMapsAndRecurringPortsSeparated() {
+    @Test fun labVariantsKeepBackendRecurringAndMapsOriginsSeparated() {
         val expectedBackendPort = when (BuildConfig.BUILD_TYPE) {
-            "labInt05" -> 8085
-            "labMapsQa" -> 8087
+            "labInt05", "labMapsQa" -> 8085
             else -> error("Run this regression only for labInt05/labMapsQa variants.")
         }
         assertEquals(expectedBackendPort, URI(BuildConfig.BACKEND_BASE_URL).port)
         assertEquals(8086, URI(BuildConfig.RECURRING_BASE_URL).port)
         assertEquals(BuildConfig.RECURRING_BASE_URL, BuildConfig.RECURRING_BACKEND_BASE_URL)
         assertEquals("http://10.0.2.2:8086/", BuildConfig.RECURRING_HOST_BASE_URL)
+        assertEquals(8087, URI(BuildConfig.MAPS_MOCK_BASE_URL).port)
         assertFalse(BuildConfig.DRIVER_WRITES_ENABLED)
     }
 }

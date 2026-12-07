@@ -127,7 +127,7 @@ class BackendBookingRepository @Inject constructor(
                 intentId = pending.intentId,
                 operation = pending.operation,
                 fingerprint = pending.fingerprint,
-                resourceId = pending.resourceId
+                resourceId = requireNotNull(pending.resourceId)
             )
         )
 
@@ -179,7 +179,7 @@ class BackendBookingRepository @Inject constructor(
             val request =
                 mx.edu.uttt.rutitas.network.BackendBookingIntentValidator
                     .validate(
-                        tripId = pending.resourceId,
+                        tripId = requireNotNull(pending.resourceId),
                         bodyJson = body,
                         expectedFingerprint = pending.fingerprint
                     )
@@ -193,7 +193,7 @@ class BackendBookingRepository @Inject constructor(
             requireCurrent(binding)
 
             val response = api.createBookingTyped(
-                tripId = pending.resourceId,
+                tripId = requireNotNull(pending.resourceId),
                 authorization = binding.authorizationHeader(),
                 binding = binding,
                 key = key,

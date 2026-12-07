@@ -9,6 +9,7 @@ import retrofit2.http.Header
 import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
+import retrofit2.http.Query
 import retrofit2.http.Tag
 import mx.edu.uttt.rutitas.data.BackendSessionBinding
 
@@ -23,11 +24,16 @@ interface BackendRecurringApiService {
 
     // Publicaciones
     @GET("published-routes")
-    suspend fun listPublications(): Response<ResponseBody>
+    suspend fun listPublications(
+        @Header("Authorization") authorization: String,
+        @Tag binding: BackendSessionBinding
+    ): Response<BackendPublishedRoutePageReadDto>
 
     @GET("published-routes/{id}")
     suspend fun getPublication(
-        @Path("id") id: String
+        @Path("id") id: String,
+        @Header("Authorization") authorization: String,
+        @Tag binding: BackendSessionBinding
     ): Response<ResponseBody>
 
     @POST("published-routes")
@@ -46,13 +52,19 @@ interface BackendRecurringApiService {
     // Viajes programados
     @GET("published-routes/{id}/trips")
     suspend fun listTrips(
-        @Path("id") publicationId: String
-    ): Response<ResponseBody>
+        @Path("id") publicationId: String,
+        @Query("from") from: String,
+        @Query("to") to: String,
+        @Header("Authorization") authorization: String,
+        @Tag binding: BackendSessionBinding
+    ): Response<BackendTripPageReadDto>
 
     @GET("trips/{id}")
     suspend fun getTrip(
-        @Path("id") tripId: String
-    ): Response<ResponseBody>
+        @Path("id") tripId: String,
+        @Header("Authorization") authorization: String,
+        @Tag binding: BackendSessionBinding
+    ): Response<BackendTripInstanceReadDto>
 
     @POST("published-routes/{id}/trips")
     suspend fun createTrip(
@@ -90,11 +102,16 @@ interface BackendRecurringApiService {
     ): Response<ResponseBody>
 
     @GET("bookings/me")
-    suspend fun getMyBookings(): Response<ResponseBody>
+    suspend fun getMyBookings(
+        @Header("Authorization") authorization: String,
+        @Tag binding: BackendSessionBinding
+    ): Response<ResponseBody>
 
     @GET("trips/{id}/bookings")
     suspend fun getTripBookings(
-        @Path("id") tripId: String
+        @Path("id") tripId: String,
+        @Header("Authorization") authorization: String,
+        @Tag binding: BackendSessionBinding
     ): Response<ResponseBody>
 
     // Emision de credenciales de idempotencia
@@ -118,30 +135,4 @@ interface BackendRecurringApiService {
         @Body body: CreateBackendBookingRequestDto
     ): Response<BackendBookingDto>
 
-    @GET("bookings/me")
-    suspend fun getMyBookingsRaw(): Response<ResponseBody>
-
-    // Lecturas tipadas del contrato recurrente candidato.
-    // No habilitan conexiones ni operaciones de escritura.
-
-    @GET("published-routes")
-    suspend fun listPublishedRoutesTyped(
-        @Header("Authorization") authorization: String,
-        @Tag binding: BackendSessionBinding
-    ):
-        Response<BackendPublishedRoutePageReadDto>
-
-    @GET("published-routes/{id}/trips")
-    suspend fun listTripInstancesTyped(
-        @Path("id") publicationId: String,
-        @Header("Authorization") authorization: String,
-        @Tag binding: BackendSessionBinding
-    ): Response<BackendTripPageReadDto>
-
-    @GET("trips/{id}")
-    suspend fun getTripInstanceTyped(
-        @Path("id") tripId: String,
-        @Header("Authorization") authorization: String,
-        @Tag binding: BackendSessionBinding
-    ): Response<BackendTripInstanceReadDto>
 }

@@ -84,3 +84,17 @@ La matriz de compatibilidad, el manejo del checkpoint y los resultados actualiza
 - `labInt05` asigna Backend `8085` y recurrencia/sesión `8086`; `labMapsQa` configura Backend/origen de mapas `8087` mientras recurrencia permanece en `8086`. Esto no acredita un servicio real ni la existencia de un cliente Maps independiente.
 - Resultado local repetido: `testLabInt05UnitTest` **146/146** y `testLabMapsQaUnitTest` **134/134**, ambos sin fallos/errores/omitidas. Lint, ambos ensamblados de variante y compilación de AndroidTest: PASS. Pruebas instrumentadas focales: 23 finalizadas. El host real y CI remoto no se ejecutaron.
 - Registro sintético solo en `labInt05`; `labMapsQa` mantiene `ALLOW_SYNTHETIC_REGISTRATION=false`. Driver writes siguen deshabilitadas. Gate SDD-1 permanece NO APROBADO.
+
+## Actualización de cierre funcional — 2026-12-07
+
+Esta actualización supersede los estados anteriores de C08, Maps y conteos que se muestran arriba como historia.
+
+| Área | Estado consolidado | Pendiente concreto |
+|---|---|---|
+| Paquetes de Ame | Cotejados por hash, CRC, manifiesto, rutas y contenido. Se preservaron las interfaces Compose, ViewModels y el almacén cifrado existentes; se evitaron copias indiscriminadas. | El paquete ZIP no aporta historial Git para afirmar un merge-base/merge de tres vías; solo se acredita el cotejo de archivos/manifiesto. Se excluyeron respaldos `.bak` y fuentes no manifestadas. |
+| C08 | Reutiliza `C08Intent`, `C08Fingerprint`, canonicalización y clientes existentes. El `BackendBookingIntentStore` AES-GCM/Keystore de Ame se amplió en el mismo almacén para identidad, ambiente, `intentId`, operación, recurso nullable, fingerprint y estados `PREPARED`, `ISSUANCE_UNKNOWN`, `CREDENTIALED`, `SUBMISSION_UNKNOWN`. | Sin endpoint de reconciliación aprobado; no se reemiten claves automáticamente ni se ejecutan mutaciones conectadas. Retención y reconciliación esperan a Ame/Mark/Seguridad. |
+| Consultas recurrentes | Se prepararon seis GET con Authorization y `BackendSessionBinding`: publicaciones, detalle de publicación, viajes de publicación, detalle de viaje, `/bookings/me` y reservas de viaje. Se valida sesión antes/después, cuenta/token vigentes y respuesta tardía. | Hilt fija `CandidateRecurringReadAccess=false`. Host sin consultar. `/published-routes` no acredita “mis publicaciones”; esquemas de respuestas y minimización aún requieren ratificación. |
+| Puertos y Maps | Backend 8085, recurrencia 8086 y `MapsMockApiService` aislado en 8087; `labMapsQa` mantiene Backend 8085. | 8087 es una configuración de Maps Mock, no evidencia de servidor Maps desplegado ni integración de Google Maps real. |
+| DEMO/Mock | El modo por defecto conserva `DEMO_MODE=true`, seed de Room, cuentas/datos demo y flujos locales de rutas, reservas, solicitudes, reseñas y conducción. El push simulado y los mapas/mock de laboratorio no son proveedores reales. | No se sustituyeron flujos ordinarios sin contrato/servicio normal aprobado. Android no se debe presentar como MVP conectado. |
+
+Ver la matriz final, pruebas, APK y bloqueos en [`ANDROID006_Cierre_Funcional_2026-12-07.md`](ANDROID006_Cierre_Funcional_2026-12-07.md).

@@ -209,3 +209,12 @@ DaRa autorizó por escrito el experimento Android `labInt05` de conductor recurr
 - El incremento actualizado conserva pantallas/ViewModels de Ame y C08; driver writes continúan `false`; no se importaron `.git`, backups, logs ni temporales. Gate SDD-1 sigue NO APROBADO; sin push/PR/merge/deployment ni gastos.
 - Evidencia detallada: `docs/android-006/QA001_Consolidacion_06723_06734.md`.
 - Commit local de integración (padres: snapshot `eacbd9de5f6c3c89f73a01e87c19a087140812b7` y C08 `90474cd06e183fef534cb6c89ea4380dee31b55f`): `117665c4a330e91fc24eae15bc25fb8b9dd0e4a8`. Sin operaciones remotas.
+
+### Cierre funcional Android-006 — 2026-12-07
+- Rama `codex/android-0631-consolidation`, HEAD `95cf7d9ce54711716a6b87dc036d0e81cde73513`; se conservan los commits `117665c4a330e91fc24eae15bc25fb8b9dd0e4a8` y `95cf7d9ce54711716a6b87dc036d0e81cde73513`. Sin commit nuevo ni operaciones remotas.
+- Maps Mock se separa en cliente/base 8087; Backend permanece 8085 y recurrencia 8086. La red de `labMapsQa` declara `includeSubdomains=false`; lint PASS.
+- El `BackendBookingIntentStore` de Ame se amplía para intenciones C08 y estados inciertos en el mismo almacén cifrado, sin segundo almacén ni reemisión automática.
+- Seis GET recurrentes tienen guardas de sesión/cuenta/token, expiración, respuesta tardía y transport; el gate Hilt sigue `false` y host NOT_RUN. Escrituras del conductor continúan `false`.
+- Resultados actuales: 153/153 labInt05, 141/141 labMapsQa y 135/135 instrumentadas debug; builds y verificación estática PASS. APK experimental SHA-256 `EAA59F1099629A1C014D08C772871D65A2152D4B86A0393987B918A016B85D1C`.
+- Reporte: `docs/android-006/ANDROID006_Cierre_Funcional_2026-12-07.md`. Paquete local SHA-256 `393490B064A0FC387D07530F2CFE9657371A45F0705DA8382B3B58CA1C8C4FFB`.
+- Gitleaks: historial/archivos cambiados sin hallazgos; un falso positivo integral sobre `CANDIDATE_KEY_SHA`, SHA-256 de fixture de un test preexistente. Gate SDD-1 NO APROBADO; costo adicional `$0 MXN`.

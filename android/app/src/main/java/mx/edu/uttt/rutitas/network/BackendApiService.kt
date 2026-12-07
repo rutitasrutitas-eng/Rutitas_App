@@ -53,31 +53,4 @@ interface BackendApiService {
         @Path("id") id: String
     ): BackendRouteDetailDto
 
-    // MAPS-001 Mock: requiere JWT mediante cliente Backend existente.
-
-    @GET("maps/search")
-    suspend fun mapsSearch(
-        @Query("q") query: String,
-        @Query("limit") limit: Int = 5,
-        @Query("countryCode") countryCode: String = "MX",
-        @Query("latitude") latitude: Double? = null,
-        @Query("longitude") longitude: Double? = null
-    ): MapsSearchResponseDto
-
-    @GET("maps/geocode")
-    suspend fun mapsGeocode(
-        @Query("address") address: String,
-        @Query("countryCode") countryCode: String = "MX"
-    ): MapsPlaceDto
-
-    @GET("maps/reverse-geocode")
-    suspend fun mapsReverseGeocode(
-        @Query("latitude") latitude: Double,
-        @Query("longitude") longitude: Double
-    ): MapsPlaceDto
-
-    @POST("maps/directions")
-    suspend fun mapsDirections(
-        @Body request: MapsDirectionsRequestDto
-    ): MapsDirectionsResponseDto
 }

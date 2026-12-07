@@ -12,6 +12,8 @@ import mx.edu.uttt.rutitas.database.*
 import mx.edu.uttt.rutitas.network.ApiService
 import mx.edu.uttt.rutitas.network.BackendApiService
 import mx.edu.uttt.rutitas.network.BackendRecurringApiService
+import mx.edu.uttt.rutitas.network.MapsMockApiService
+import mx.edu.uttt.rutitas.repository.CandidateRecurringReadAccess
 import mx.edu.uttt.rutitas.network.BackendAuthInterceptor
 import mx.edu.uttt.rutitas.network.BackendRecurringSessionInterceptor
 import mx.edu.uttt.rutitas.network.BackendUnauthorizedInterceptor
@@ -41,6 +43,11 @@ object DatabaseModule {
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
+    @Provides
+    @Singleton
+    fun candidateRecurringReadAccess(): CandidateRecurringReadAccess =
+        CandidateRecurringReadAccess { false }
+
     @Provides @Singleton
     fun okHttp(): OkHttpClient = OkHttpClient.Builder()
         .addInterceptor(HttpLoggingInterceptor().apply {
@@ -101,5 +108,29 @@ object NetworkModule {
             .client(backendClient)
             .build()
             .create(BackendRecurringApiService::class.java)
+    }
+
+    @Provides
+    @Singleton
+    fun mapsMockApi(
+        retrofit: Retrofit,
+        client: OkHttpClient,
+        sessionInterceptor: BackendRecurringSessionInterceptor,
+        unauthorizedInterceptor: BackendUnauthorizedInterceptor
+    ): MapsMockApiService {
+        val mapsClient = client.newBuilder()
+            .callTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .retryOnConnectionFailure(false)
+            .addInterceptor(sessionInterceptor)
+            .addInterceptor(unauthorizedInterceptor)
+            .build()
+
+        return retrofit.newBuilder()
+            .baseUrl(BuildConfig.MAPS_MOCK_BASE_URL)
+            .client(mapsClient)
+            .build()
+            .create(MapsMockApiService::class.java)
     }
 }

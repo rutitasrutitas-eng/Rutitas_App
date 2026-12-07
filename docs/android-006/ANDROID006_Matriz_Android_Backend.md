@@ -211,3 +211,14 @@ Esta actualización local documenta el código consolidado y no ratifica el cont
 - Login/restore abre una generación nueva; perfil solo puede actualizar la identidad activa. Respuestas GET/PATCH tardías y bindings recurrentes obsoletos se descartan antes de aplicarse/enviarse.
 - Gradle compone los puertos por variante: `labInt05` Backend 8085 + recurrencia 8086; `labMapsQa` origen Backend/QA 8087 + recurrencia 8086. La configuración 8087 no acredita un servidor Maps disponible ni un cliente separado.
 - JUnit repetido: 146/146 `labInt05`, 134/134 `labMapsQa`; todos los fallos/errores/omitidos en cero. Driver writes continúan deshabilitadas.
+
+## 13. Cierre funcional experimental — 2026-12-07
+
+Esta matriz se actualiza localmente; la sección previa permanece como historial del checkpoint. La matriz completa de compatibilidad, seis lecturas, componentes DEMO/Mock, pruebas y bloqueos está en [`ANDROID006_Cierre_Funcional_2026-12-07.md`](ANDROID006_Cierre_Funcional_2026-12-07.md).
+
+- Backend principal `8085`, recurrencia `8086`, Maps Mock independiente `8087`; `labMapsQa` no redirige el servicio principal a Maps.
+- Se amplía el mismo `BackendBookingIntentStore` cifrado para C08 y estados inciertos; no se crea otro almacén ni se autoriza reconciliación/reemisión.
+- Seis GET candidate protegidos por generación de sesión, cuenta/token, expiración, resultado tardío y gate cerrado; la compuerta DI continúa `false`. No se hicieron llamadas al host.
+- JUnit nuevo: labInt05 153/153, labMapsQa 141/141, instrumentadas debug 135/135; lint, builds y verificación estática PASS. APK debug de laboratorio SHA-256 `EAA59F1099629A1C014D08C772871D65A2152D4B86A0393987B918A016B85D1C`.
+- Mapas, autenticación, datos Room y operaciones ordinarias de rutas/reservas/conductor mantienen componentes DEMO/locales; el push sigue simulado. No se acredita MVP conectado.
+- Gate SDD-1 permanece NO APROBADO; escrituras conectadas deshabilitadas; CI y runtime remoto NOT_RUN.

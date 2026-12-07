@@ -95,13 +95,13 @@ class BackendAuthRepository @Inject constructor(
     }
 
     suspend fun restoreSession(): Boolean {
-        val requestedToken = synchronized(tokenStore) {
-            tokenStore.read()
+        val (restoreAttempt, requestedToken) = synchronized(tokenStore) {
+            loginAttemptId to tokenStore.read()
         }
 
         if (requestedToken == null) {
             synchronized(tokenStore) {
-                if (tokenStore.read() == null) {
+                if (loginAttemptId == restoreAttempt && tokenStore.read() == null) {
                     backendSession.clear()
                 }
             }
@@ -112,7 +112,9 @@ class BackendAuthRepository @Inject constructor(
             val user = api.getMyProfile()
 
             synchronized(tokenStore) {
-                if (tokenStore.read() != requestedToken) {
+                if (loginAttemptId != restoreAttempt ||
+                    tokenStore.read() != requestedToken
+                ) {
                     false
                 } else {
                     backendSession.beginSession(user)
@@ -124,9 +126,13 @@ class BackendAuthRepository @Inject constructor(
         } catch (e: retrofit2.HttpException) {
             if (e.code() == 401) {
                 synchronized(tokenStore) {
-                    if (tokenStore.clearIfMatches(requestedToken)) {
+                    if (loginAttemptId == restoreAttempt &&
+                        tokenStore.clearIfMatches(requestedToken)
+                    ) {
                         backendSession.clear()
-                    } else if (tokenStore.read() == null) {
+                    } else if (loginAttemptId == restoreAttempt &&
+                        tokenStore.read() == null
+                    ) {
                         backendSession.clear()
                     }
                 }

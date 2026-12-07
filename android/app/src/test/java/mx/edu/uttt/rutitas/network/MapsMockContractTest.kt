@@ -134,13 +134,13 @@ class MapsMockContractTest {
 
     @Test
     fun retrofitDeclaresFourCorrectMethods() {
-        val methods = BackendApiService::class.java.declaredMethods
+        val methods = MapsMockApiService::class.java.declaredMethods
 
         val expected = mapOf(
-            "mapsSearch" to "maps/search",
-            "mapsGeocode" to "maps/geocode",
-            "mapsReverseGeocode" to "maps/reverse-geocode",
-            "mapsDirections" to "maps/directions"
+            "search" to "maps/search",
+            "geocode" to "maps/geocode",
+            "reverseGeocode" to "maps/reverse-geocode",
+            "directions" to "maps/directions"
         )
 
         expected.forEach { (methodName, path) ->
@@ -151,7 +151,7 @@ class MapsMockContractTest {
             assertEquals(path, actual)
         }
 
-        val search = methods.first { it.name == "mapsSearch" }
+        val search = methods.first { it.name == "search" }
         val queryNames = search.parameterAnnotations
             .flatMap { annotations ->
                 annotations.filterIsInstance<Query>().map { it.value }

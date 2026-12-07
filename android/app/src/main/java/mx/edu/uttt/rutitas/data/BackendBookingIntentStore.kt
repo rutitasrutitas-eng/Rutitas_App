@@ -2,6 +2,8 @@ package mx.edu.uttt.rutitas.data
 
 import android.content.Context
 import mx.edu.uttt.rutitas.network.BackendBookingIntentValidator
+import mx.edu.uttt.rutitas.recurring.c08.C08Fingerprint
+import mx.edu.uttt.rutitas.recurring.c08.C08Intent
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -27,11 +29,13 @@ data class PendingBackendBookingIntent(
     val environment: String,
     val intentId: String,
     val operation: String,
-    val resourceId: String,
+    val resourceId: String?,
     val fingerprint: String,
     val bodyJson: String?,
     val idempotencyKey: String?,
-    val state: String
+    val state: String,
+    /** Missing in the original encrypted v1 record; retained as a compatible default. */
+    val protocol: String = "BOOKING_V1"
 )
 
 @Singleton
@@ -87,11 +91,12 @@ class BackendBookingIntentStore @Inject constructor(
             put("environment", intent.environment)
             put("intentId", intent.intentId)
             put("operation", intent.operation)
-            put("resourceId", intent.resourceId)
+            put("resourceId", intent.resourceId ?: JSONObject.NULL)
             put("fingerprint", intent.fingerprint)
             put("bodyJson", intent.bodyJson ?: JSONObject.NULL)
             put("idempotencyKey", intent.idempotencyKey ?: JSONObject.NULL)
             put("state", intent.state)
+            put("protocol", intent.protocol)
         }
 
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -153,13 +158,15 @@ class BackendBookingIntentStore @Inject constructor(
             environment = json.getString("environment"),
             intentId = json.getString("intentId"),
             operation = json.getString("operation"),
-            resourceId = json.getString("resourceId"),
+            resourceId = if (json.isNull("resourceId")) null
+                         else json.getString("resourceId"),
             fingerprint = json.getString("fingerprint"),
             bodyJson = if (json.isNull("bodyJson")) null
                        else json.getString("bodyJson"),
             idempotencyKey = if (json.isNull("idempotencyKey")) null
                              else json.getString("idempotencyKey"),
-            state = json.getString("state")
+            state = json.getString("state"),
+            protocol = json.optString("protocol", "BOOKING_V1")
         )
 
         check(
@@ -169,15 +176,34 @@ class BackendBookingIntentStore @Inject constructor(
             "Existe una intencion de otra cuenta o entorno."
         }
 
-        check(intent.operation == "CREATE_BOOKING") {
-            "Operacion pendiente no admitida."
+        when (intent.protocol) {
+            "BOOKING_V1" -> {
+                check(intent.operation == "CREATE_BOOKING") {
+                    "Operacion pendiente no admitida."
+                }
+                BackendBookingIntentValidator.validate(
+                    tripId = requireNotNull(intent.resourceId),
+                    bodyJson = requireNotNull(intent.bodyJson),
+                    expectedFingerprint = intent.fingerprint
+                )
+            }
+            "C08_0.3" -> {
+                val actual = C08Fingerprint.compute(
+                    operation = intent.operation,
+                    resourceId = intent.resourceId,
+                    body = intent.bodyJson?.toByteArray(Charsets.UTF_8)
+                )
+                check(actual == intent.fingerprint) {
+                    "La huella C08 no coincide con el cuerpo cifrado."
+                }
+                check(intent.state in setOf(
+                    "PREPARED", "ISSUANCE_UNKNOWN", "CREDENTIALED", "SUBMISSION_UNKNOWN"
+                )) {
+                    "Estado C08 pendiente no reconocido."
+                }
+            }
+            else -> error("Protocolo pendiente no reconocido; requiere reconciliacion.")
         }
-
-        BackendBookingIntentValidator.validate(
-            tripId = intent.resourceId,
-            bodyJson = requireNotNull(intent.bodyJson),
-            expectedFingerprint = intent.fingerprint
-        )
         return intent
     }
 
@@ -219,6 +245,47 @@ class BackendBookingIntentStore @Inject constructor(
         ).also(::persist)
     }
 
+    /**
+     * Persists an existing C08 intent in this same encrypted store.
+     * This is local custody only: it issues no credential and submits no request.
+     */
+    @Synchronized
+    fun prepareC08(
+        accountId: String,
+        environment: String,
+        intent: C08Intent,
+        bodyJson: String?
+    ): PendingBackendBookingIntent {
+        require(accountId.isNotBlank())
+        require(environment.isNotBlank())
+        require(bodyJson == null || bodyJson.isNotBlank())
+        val body = bodyJson?.toByteArray(Charsets.UTF_8)
+        val verifiedFingerprint = C08Fingerprint.compute(
+            operation = intent.operation,
+            resourceId = intent.resourceId,
+            body = body
+        )
+        check(verifiedFingerprint == intent.fingerprint) {
+            "La intencion C08 no coincide con el cuerpo proporcionado."
+        }
+        check(!prefs.contains("encrypted") && !prefs.contains("iv")) {
+            "Existe una intencion pendiente. Resolver antes de crear otra."
+        }
+
+        return PendingBackendBookingIntent(
+            accountId = accountId,
+            environment = environment,
+            intentId = intent.id.toString(),
+            operation = intent.operation,
+            resourceId = intent.resourceId,
+            fingerprint = intent.fingerprint,
+            bodyJson = bodyJson,
+            idempotencyKey = null,
+            state = "PREPARED",
+            protocol = "C08_0.3"
+        ).also(::persist)
+    }
+
     @Synchronized
     fun attachIssuedKey(
         accountId: String,
@@ -233,7 +300,8 @@ class BackendBookingIntentStore @Inject constructor(
         )
 
         check(current.intentId == intentId)
-        check(current.state == "PREPARED")
+        check(current.state == "PREPARED" ||
+            (current.protocol == "C08_0.3" && current.state == "ISSUANCE_UNKNOWN"))
         check(current.idempotencyKey == null)
 
         persist(
@@ -242,6 +310,21 @@ class BackendBookingIntentStore @Inject constructor(
                 state = "CREDENTIALED"
             )
         )
+    }
+
+    /** Records an uncertain C08 credential issuance without retrying or replacing its intent. */
+    @Synchronized
+    fun markC08IssuanceUncertain(
+        accountId: String,
+        environment: String,
+        intentId: String
+    ) {
+        val current = requireNotNull(loadForAccount(accountId, environment))
+        check(current.protocol == "C08_0.3")
+        check(current.intentId == intentId)
+        check(current.state == "PREPARED")
+        check(current.idempotencyKey == null)
+        persist(current.copy(state = "ISSUANCE_UNKNOWN"))
     }
 
     /**

@@ -64,3 +64,14 @@ Una ejecución inicial de `testLabMapsQaUnitTest` falló en dos pruebas de aisla
 - Host recurrente real, reconciliación, despliegue, CI remoto y distribución APK: **NOT_RUN / NO AUTORIZADOS**.
 - Gate SDD-1: **NO APROBADO**. No se cambió Backend, `main`, Azure, Maps real, Firebase ni servicios remotos. Costo adicional: **$0 MXN**.
 - El bundle Git de entrega previo permanece sin distribuir por el pendiente de autoría de metadatos. Este paquete QA no se incorporó al historial Git.
+
+## Actualización funcional — paquete ANDROID 104 y consolidación local — 2026-12-07
+
+La entrega más reciente se registra en [`ANDROID006_Cierre_Funcional_2026-12-07.md`](ANDROID006_Cierre_Funcional_2026-12-07.md). Los resultados 146/146 y 134/134 de QA-001 son históricos y no se reemplazan retroactivamente.
+
+- ZIP de código: SHA-256 `46a9719f9c972b90d0528eb71248850153234aa34ee4b524aa3a8544468fb0f9`; 194 registros de manifiesto válidos. Se excluyeron 20 respaldos `.bak` y dos archivos de test no manifestados.
+- ZIP de QA: SHA-256 `8433d51d12e21fdbfadf1cc912302630f77ed681ba625410fbdc9a263ec27e24`; 18 XML originales corresponden al corte 104/104, separado de la regresión nueva.
+- Corte actual: labInt05 153/153, labMapsQa 141/141, Android instrumentado debug 135/135, cero fallos/errores/omitidas. `lintLabMapsQa` pasó tras declarar `includeSubdomains="false"` en la excepción local del emulador.
+- Puertos separados 8085/8086/8087; cliente de Maps Mock independiente. Almacén cifrado de Ame ampliado a C08 sin duplicarlo. Las lecturas conectadas permanecen cerradas (`CandidateRecurringReadAccess=false`); no se consultó host ni se enviaron escrituras.
+- Gitleaks 8.30.1 encontró cero hallazgos en historial y archivos cambiados. El árbol completo mantiene un falso positivo confirmado: regla `generic-api-key` sobre `CANDIDATE_KEY_SHA`, SHA-256 de fixture en prueba PUSH preexistente y sin cambios; no es credencial y no se ocultó.
+- Se conservaron los commits `117665c4a330e91fc24eae15bc25fb8b9dd0e4a8` y `95cf7d9ce54711716a6b87dc036d0e81cde73513`; no hubo commit ni operación remota en este cierre.
