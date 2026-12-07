@@ -1,0 +1,2 @@
+# Byte-exact PUSH P1 fixtures. LF bytes are part of signed transcripts.
+android/app/src/test/resources/pushp1/*.bin -text -diff
