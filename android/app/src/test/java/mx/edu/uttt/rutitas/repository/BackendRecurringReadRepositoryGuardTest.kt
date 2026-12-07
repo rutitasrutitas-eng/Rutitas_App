@@ -187,9 +187,34 @@ class BackendRecurringReadRepositoryGuardTest {
         val f = fixture()
         try {
             assertThrows(IllegalArgumentException::class.java) {
-                runBlocking { f.repository.trips("pub-1", "2026-12-01", "2027-01-01") }
+                runBlocking { f.repository.trips("pub-1", "2026-12-01", "2026-12-31") }
             }
             assertEquals(0, f.server.requestCount)
+        } finally {
+            f.server.shutdown()
+        }
+    }
+
+    @Test
+    fun ownPublicationsUseContractScope() = runBlocking {
+        val f = fixture()
+        try {
+            f.server.enqueue(json("""{"items":[],"page":1,"pageSize":20,"total":0,"totalPages":0}"""))
+            f.repository.publications(scope = "mine")
+            val request = f.server.takeRequest(3, TimeUnit.SECONDS) ?: error("Missing request")
+            assertEquals("mine", request.requestUrl?.queryParameter("scope"))
+        } finally {
+            f.server.shutdown()
+        }
+    }
+
+    @Test
+    fun inclusiveThirtyDateWindowIsAccepted() = runBlocking {
+        val f = fixture()
+        try {
+            f.server.enqueue(json("""{"items":[],"page":1,"pageSize":20,"total":0,"totalPages":0}"""))
+            f.repository.trips("pub-1", "2026-12-01", "2026-12-30")
+            assertEquals(1, f.server.requestCount)
         } finally {
             f.server.shutdown()
         }

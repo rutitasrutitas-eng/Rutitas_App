@@ -218,3 +218,8 @@ DaRa autorizó por escrito el experimento Android `labInt05` de conductor recurr
 - Resultados actuales: 153/153 labInt05, 141/141 labMapsQa y 135/135 instrumentadas debug; builds y verificación estática PASS. APK experimental SHA-256 `EAA59F1099629A1C014D08C772871D65A2152D4B86A0393987B918A016B85D1C`.
 - Reporte: `docs/android-006/ANDROID006_Cierre_Funcional_2026-12-07.md`. Paquete local SHA-256 `393490B064A0FC387D07530F2CFE9657371A45F0705DA8382B3B58CA1C8C4FFB`.
 - Gitleaks: historial/archivos cambiados sin hallazgos; un falso positivo integral sobre `CANDIDATE_KEY_SHA`, SHA-256 de fixture de un test preexistente. Gate SDD-1 NO APROBADO; costo adicional `$0 MXN`.
+
+### Contrato de lecturas de Mark — 2026-12-07
+- ZIP verificado por CRC y seis hashes de manifiesto. Backend `3bd4f1375c7073ab6fc4bb0786e7a4c59d355511` abierto en worktree independiente; contrato `0.3.0-candidate.reads.1` define JWT normal, `scope=mine` y 30 fechas inclusivas.
+- Cliente añade selección de alcance y corrige el límite de fechas; test focal MockWebServer 7/7 PASS. Se conserva gate de red cerrado, sin cambios de sesión o configuración de red. El JWT normal ya existe en `BackendAuthRepository`.
+- Pendiente: modelos completos, paginación y pantallas ordinarias; confirmar con Ame y Ulises integración de guardas, URL Testing y bloqueo de escrituras. Sin host conectado, datos reales ni operaciones remotas.

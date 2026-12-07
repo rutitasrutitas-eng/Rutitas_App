@@ -26,7 +26,8 @@ interface BackendRecurringApiService {
     @GET("published-routes")
     suspend fun listPublications(
         @Header("Authorization") authorization: String,
-        @Tag binding: BackendSessionBinding
+        @Tag binding: BackendSessionBinding,
+        @Query("scope") scope: String = "visible"
     ): Response<BackendPublishedRoutePageReadDto>
 
     @GET("published-routes/{id}")

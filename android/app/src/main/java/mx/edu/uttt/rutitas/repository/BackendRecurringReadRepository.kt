@@ -38,7 +38,7 @@ class BackendRecurringReadRepository @Inject constructor(
     private val mutex = Mutex()
 
     companion object {
-        private const val MAX_DATE_RANGE_DAYS = 30L
+        private const val MAX_DATE_RANGE_DAYS = 29L
         private const val MAX_RESPONSE_BYTES = 1_048_576L
     }
 
@@ -76,16 +76,19 @@ class BackendRecurringReadRepository @Inject constructor(
     }
 
     suspend fun publications(
-        expectedSessionRevision: Long? = null
+        expectedSessionRevision: Long? = null,
+        scope: String = "visible"
     ): BackendPublishedRoutePageReadDto =
         mutex.withLock {
+            require(scope == "visible" || scope == "mine") { "Alcance de consulta invalido." }
             val binding = currentBinding(expectedSessionRevision)
             requireTestingAccess(binding)
 
             requireSuccess(
                 api.listPublications(
                     authorization = binding.authorizationHeader(),
-                    binding = binding
+                    binding = binding,
+                    scope = scope
                 ),
                 "consulta de publicaciones"
             ).also { requireTestingAccess(binding) }

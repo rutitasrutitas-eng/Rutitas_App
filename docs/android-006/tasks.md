@@ -23,6 +23,7 @@
 | T-15 Preparar las seis consultas recurrentes con guardas de sesión y transporte | Completada localmente; host bloqueado | MockWebServer cubre las seis rutas GET, sesión/token, expiración, cambio de cuenta, respuesta tardía, rango de fechas, gate cerrado y no redirección. La DI conserva `CandidateRecurringReadAccess=false`. Listado propio y esquema/minimización de los payloads siguen sin contrato confirmado; no se ejecutó tráfico conectado. |
 | T-16 Separar puertos y cliente Maps Mock | Completada en configuración de laboratorio | Backend 8085, recurrencia 8086 y Maps Mock 8087; `MapsMockApiService` usa origen independiente. `labMapsQa` mantiene Backend 8085 y recurrencia 8086. No se acredita que exista un servicio Maps en 8087. Driver writes permanecen `false`. |
 | T-17 Regresión de cierre, artefacto y escaneo | Completada localmente | Reportes: labInt05 153/153, labMapsQa 141/141, instrumentadas debug 135/135; lint/build/verificación estática PASS, detalles en `ANDROID006_Cierre_Funcional_2026-12-07.md`. APK local debug verificado. Gitleaks: historial y archivos cambiados limpios; análisis completo conserva un falso positivo confirmado sobre un SHA-256 de fixture. CI remoto/host real NOT_RUN. |
+| T-18 Adaptación de lecturas al contrato `0.3.0-candidate.reads.1` | Parcial | Backend `3bd4f1375c7073ab6fc4bb0786e7a4c59d355511`: scope `visible`/`mine` y máximo 30 fechas inclusivas. Test focal 7/7 PASS; gate de red cerrado. Faltan paginación, DTO completos y adaptación de las seis consultas a las pantallas ordinarias. |
 
 ## Criterios de salida
 
