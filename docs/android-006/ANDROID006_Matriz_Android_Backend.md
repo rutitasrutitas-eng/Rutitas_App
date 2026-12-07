@@ -190,3 +190,8 @@ Backend valida el ultimo asiento al reservar.
 La capacidad y el horario de una salida con reservas
 no podran editarse silenciosamente. Las reglas precisas
 de reprogramacion requieren conciliacion y ratificacion.
+
+## 11. Excepción de implementación local experimental — 2026-12-07
+La autorización escrita de DaRa permite ejecutar los requisitos `LAB-REC-DRIVER-01..05` y `LAB-PUSH-REG-01` definidos en [`ANDROID006_LabInt05_Conductor.md`](ANDROID006_LabInt05_Conductor.md). El código nuevo queda aislado en `labInt05`; el Backend OpenAPI v0.3 continúa siendo candidato. La lectura de reservas de conductor presenta solo estado y asientos. No se cubren cancelación integral, reprogramación ni recuperación persistente. Esta excepción no cambia el estado ANDROID-006, las decisiones pendientes ni Gate SDD-1.
+
+Validación local 2026-12-07: `testLabInt05UnitTest` 122/122; `lintLabInt05` PASS (0 errores, 83 advertencias del conjunto); `assembleLabInt05` PASS; APK instalado y modo conductor abierto en emulador. Los dos vectores PUSH comparan byte por byte con sus blobs `HEAD` de 442 bytes. Las pruebas HTTP con MockWebServer pasan; el host recurrente no se conectó y las escrituras conectadas no se habilitan mientras el gate candidato indique `x-gate-sdd-1: NOT_APPROVED` y C08 siga pendiente. Evidencia visual sanitizada y hashes se encuentran referenciados en el anexo experimental; no se incluyen códigos o tokens.

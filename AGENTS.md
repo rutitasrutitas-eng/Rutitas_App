@@ -84,3 +84,6 @@ Actualizar `memoria.md` al cierre de una fase documental: cambios de documentos,
 - Índices de migración: `subagentes/README.md`, `skills/README.md`.
 - Decisiones: `docs/decisiones-pendientes.md`.
 - Una instrucción del proyecto hermano nunca sustituye las normas de este proyecto ni autoriza ejecución.
+
+## Excepción experimental local — 2026-12-07
+DaRa autorizó por escrito implementación y validación **solo local/experimental en Android `labInt05`** para `LAB-REC-DRIVER-01..05` y `LAB-PUSH-REG-01`, conforme a `docs/android-006/ANDROID006_LabInt05_Conductor.md`. Esta excepción desplaza la fase documental únicamente en ese alcance. No ratifica esta guía ni la Constitución, no aprueba Gate SDD-1/contratos candidatos para aceptación, y no autoriza operaciones productivas, cambios a Backend, Room, `main`, Firebase, infraestructura o gastos. La autorización también permite commits y push/PR independientes únicamente si los workflows inspeccionados no despliegan; merge sigue prohibido.

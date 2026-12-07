@@ -1,6 +1,7 @@
 package mx.edu.uttt.rutitas.recurring.lab
 
 import android.os.Bundle
+import android.content.Intent
 import android.graphics.Color
 import android.text.InputType
 import android.view.View
@@ -12,6 +13,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.lifecycle.lifecycleScope
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -85,6 +87,9 @@ class RecurringPassengerLabActivity : ComponentActivity() {
         fun button(label: String, action: () -> Unit) = Button(this).apply { text = label; isAllCaps = false; setOnClickListener { action() }; root.addView(this) }
         text("Rutitas | Reservaciones LAB", 23f)
         text("Pasajero sintético actor-b · Sin cuentas reales ni producción", 14f)
+        button("Abrir laboratorio de conductor") {
+            startActivity(Intent(this, mx.edu.uttt.rutitas.recurring.driver.RecurringDriverLabActivity::class.java))
+        }
         date = EditText(this).apply {
             hint = "Fecha del viaje AAAA-MM-DD"; setSingleLine(true); setText(LocalDate.now(zone).plusDays(1).toString()); isSaveEnabled = false; root.addView(this)
         }
@@ -103,6 +108,13 @@ class RecurringPassengerLabActivity : ComponentActivity() {
         }
         message = text("Conecta con el host local 8086. No cierres la app durante una operación pendiente.", 14f)
         setContentView(ScrollView(this).apply { isFillViewport = true; addView(root) })
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (busy || pending != null) Toast.makeText(this@RecurringPassengerLabActivity,
+                    "Operación pendiente: conserva esta sesión", Toast.LENGTH_SHORT).show()
+                else finish()
+            }
+        })
         render()
     }
 
@@ -230,9 +242,4 @@ class RecurringPassengerLabActivity : ComponentActivity() {
         replay.isEnabled = !busy && pending == null && last?.ready != null
     }
     private fun money(minor: Int) = String.format(Locale.US, "%d.%02d", minor / 100, minor % 100)
-    @Deprecated("Laboratory recovery state is in-memory only")
-    override fun onBackPressed() {
-        if (busy || pending != null) Toast.makeText(this, "Operación pendiente: conserva esta sesión", Toast.LENGTH_SHORT).show()
-        else super.onBackPressed()
-    }
 }

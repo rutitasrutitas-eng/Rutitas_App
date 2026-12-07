@@ -180,3 +180,13 @@ Fuentes detalladas: [documentos consultados](docs/fuentes-consultadas.md). Estad
 - Resultado local final: `lintDebug`, `testDebugUnitTest` (6/6), `assembleDebug`, `assembleDebugAndroidTest`, `connectedDebugAndroidTest` (19/19 en Rutitas_Audit_API_37), y `scripts/verify_project.py` aprobados. Primera corrida instrumentada: 17/18 por comparación de código UUID con diferente uso de mayúsculas; se corrigió y repitió. Una corrida se interrumpió por un fallo nativo de Java 17; la repetición con `-XX:TieredStopAtLevel=1` aprobó.
 - Room v5 conserva datos anteriores mediante migración explícita; datos históricos con propietario NULL no se atribuyen por nombre. DEMO y rutas públicas se mantienen. Las pruebas no acreditan autenticación ni borrado remoto, ni migraciones Room 1/2.
 - GitHub Actions, Gitleaks, SHA final y URL del PR: pendientes de verificación tras publicar la rama. Revisión funcional a cargo de Ame y el equipo. Sin merge, distribución Play, cambios de secretos ni entornos.
+
+## Autorización experimental local — 2026-12-07
+DaRa autorizó por escrito el experimento Android `labInt05` de conductor recurrente y la corrección binaria de fixtures PUSH P1. La trazabilidad, alcance y exclusiones están en `docs/android-006/ANDROID006_LabInt05_Conductor.md`. La autorización es local y experimental; no ratifica la Constitución móvil, ANDROID-006, OpenAPI v0.3 ni Gate SDD-1. No se autoriza merge, operación productiva, Firebase ni cambio de Backend/Room.
+
+### Resultado experimental de conductor — 2026-12-07
+- Implementado cliente C08 de publicación/edición/salida `SCHEDULED`, lecturas owner y reservas con proyección minimizada, y pantalla aislada en `labInt05`.
+- `testLabInt05UnitTest`: 122/122 PASS; `lintLabInt05`: PASS, 0 errores y 83 advertencias; `assembleLabInt05`: PASS. APK instalado y pantalla de conductor abierta en emulador; capturas fuera del repositorio, referenciadas en el anexo.
+- PUSH P1: dos fixtures restaurados de blobs originales (442 bytes, 15 LF, sin CR/BOM); causas de longitud corregidas mediante `.gitattributes` más restauración byte-exact, sin cambiar resultados esperados.
+- Backend local no conectado desde la pantalla y no se ejecutaron escrituras; contrato candidato mantiene Gate SDD-1 no aprobado/C08 pendiente. Prueba host actor-a `NOT_RUN`. `.NET tests` continúa `BLOCKED` por Windows App Control `0x800711C7`; no se eludió.
+- Sin push/PR: la CI existente no compila el source set `labInt05`, y el almacenamiento de artefactos de Actions no fue inspeccionado, así que no se acreditó costo cero de operación remota. No se modificó Backend ni servicios externos.
