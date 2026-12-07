@@ -88,8 +88,25 @@ fun AppNavHost() {
         }
         composable("backend_routes") {
             mx.edu.uttt.rutitas.ui.screens.BackendRoutesScreen(
-                onBack = { nav.popBackStack() }
+                onBack = { nav.popBackStack() },
+                onOpenBooking = { nav.navigate("backend_booking_prepare") },
+                onOpenRecurring = { nav.navigate("backend_recurring_trips") }
             )
+        }
+        if (
+            mx.edu.uttt.rutitas.BuildConfig.DEBUG &&
+            !mx.edu.uttt.rutitas.utils.AppConfig.DEMO_MODE
+        ) {
+            composable("backend_recurring_trips") {
+                BackendRecurringTripsScreen(
+                    onBack = { nav.popBackStack() }
+                )
+            }
+            composable("backend_booking_prepare") {
+                BackendBookingScreen(
+                    onBack = { nav.popBackStack() }
+                )
+            }
         }
         if (mx.edu.uttt.rutitas.BuildConfig.ENABLE_MAPS_MOCK) {
             composable("backend_maps_mock") {

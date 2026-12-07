@@ -15,6 +15,8 @@ import mx.edu.uttt.rutitas.viewmodel.BackendRoutesViewModel
 @Composable
 fun BackendRoutesScreen(
     onBack: () -> Unit,
+    onOpenBooking: () -> Unit,
+    onOpenRecurring: () -> Unit,
     vm: BackendRoutesViewModel = hiltViewModel()
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -42,6 +44,25 @@ fun BackendRoutesScreen(
         ) {
             TextButton(onClick = onBack) {
                 Text("Volver a mi cuenta")
+            }
+
+            if (
+                mx.edu.uttt.rutitas.BuildConfig.DEBUG &&
+                !mx.edu.uttt.rutitas.utils.AppConfig.DEMO_MODE
+            ) {
+                OutlinedButton(
+                    onClick = onOpenBooking,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Preparar reserva (Testing)")
+                }
+
+                OutlinedButton(
+                    onClick = onOpenRecurring,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Explorar viajes recurrentes (Testing)")
+                }
             }
 
             val detail = ui.detail

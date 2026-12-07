@@ -11,6 +11,7 @@ import mx.edu.uttt.rutitas.BuildConfig
 import mx.edu.uttt.rutitas.database.*
 import mx.edu.uttt.rutitas.network.ApiService
 import mx.edu.uttt.rutitas.network.BackendApiService
+import mx.edu.uttt.rutitas.network.BackendRecurringApiService
 import mx.edu.uttt.rutitas.network.BackendAuthInterceptor
 import mx.edu.uttt.rutitas.network.BackendUnauthorizedInterceptor
 import okhttp3.OkHttpClient
@@ -74,5 +75,27 @@ object NetworkModule {
             .client(backendClient)
             .build()
             .create(BackendApiService::class.java)
+    }
+
+
+    @Provides
+    @Singleton
+    fun backendRecurringApi(
+        retrofit: Retrofit,
+        client: OkHttpClient,
+        authInterceptor: BackendAuthInterceptor,
+        unauthorizedInterceptor: BackendUnauthorizedInterceptor
+    ): BackendRecurringApiService {
+        val backendClient = client.newBuilder()
+            .callTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
+            .addInterceptor(authInterceptor)
+            .addInterceptor(unauthorizedInterceptor)
+            .build()
+
+        return retrofit.newBuilder()
+            .baseUrl(BuildConfig.BACKEND_BASE_URL)
+            .client(backendClient)
+            .build()
+            .create(BackendRecurringApiService::class.java)
     }
 }

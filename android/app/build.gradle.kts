@@ -100,6 +100,20 @@ android {
                 "\"http://10.0.2.2:8085/api/v1/\""
             )
         }
+        create("labMapsQa") {
+            initWith(getByName("labInt05"))
+            applicationIdSuffix = ".mapsqa"
+            versionNameSuffix = "-mapsqa"
+            isDebuggable = true
+            buildConfigField("boolean", "DEMO_MODE", "false")
+            buildConfigField("boolean", "ENABLE_MAPS_MOCK", "true")
+            buildConfigField("boolean", "ALLOW_SYNTHETIC_REGISTRATION", "true")
+            buildConfigField(
+                "String",
+                "BACKEND_BASE_URL",
+                "\"http://10.0.2.2:8086/api/v1/\""
+            )
+        }
         release {
             isMinifyEnabled = false
             isDebuggable = false
@@ -133,6 +147,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.core:core-splashscreen:1.0.1")
@@ -174,6 +189,9 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:core:1.6.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation(platform(composeBom))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
     androidTestImplementation("androidx.room:room-testing:2.6.1")
 }
 

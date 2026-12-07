@@ -23,26 +23,26 @@ object DemoData {
             id = 1, origin = "Coyote", destination = "UTTT", departure = "6:20 AM", arrival = "6:50 AM",
             price = 20, seats = 2, driverName = "Carlos García", driverRating = 4.8, car = "Nissan Versa gris",
             stops = "Coyote Centro|Plaza Jardines|UTTT", status = "ACTIVE", ownedByMe = false,
-            alternative = false, tag = null, days = WEEK_DAYS, recurring = true
+            alternative = false, tag = null, days = WEEK_DAYS, recurring = true, shift = "MATUTINO", direction = "ENTRADA"
         ),
         RouteEntity(
             id = 2, origin = "Tlahuelilpan", destination = "UTTT", departure = "6:30 AM", arrival = "6:55 AM",
             price = 25, seats = 3, driverName = "Ana López", driverRating = 4.9, car = "Chevrolet Aveo blanco",
             stops = "Tlahuelilpan Centro|Plaza Jardines|UTTT", status = "ACTIVE", ownedByMe = false,
-            alternative = false, tag = null, days = WEEK_DAYS, recurring = true
+            alternative = false, tag = null, days = WEEK_DAYS, recurring = true, shift = "MATUTINO", direction = "ENTRADA"
         ),
         RouteEntity(
             id = 3, origin = "El Carmen", destination = "UTTT", departure = "6:40 AM", arrival = "7:00 AM",
             price = 20, seats = 1, driverName = "Luis Hernández", driverRating = 4.7, car = "Volkswagen Vento rojo",
             stops = "El Carmen Centro|Atitalaquia|UTTT", status = "ACTIVE", ownedByMe = false,
-            alternative = false, tag = null, days = WEEK_DAYS, recurring = true
+            alternative = false, tag = null, days = WEEK_DAYS, recurring = true, shift = "MATUTINO", direction = "ENTRADA"
         ),
         // Ruta alternativa: solo aparece cuando una ruta se interrumpe
         RouteEntity(
             id = 4, origin = "Tlahuelilpan", destination = "UTTT", departure = "6:35 AM", arrival = "6:55 AM",
             price = 20, seats = 2, driverName = "Rodrigo Salinas", driverRating = 4.6, car = "Toyota Yaris azul",
             stops = "Tlahuelilpan Centro|UTTT", status = "ACTIVE", ownedByMe = false,
-            alternative = true, tag = "Llega a tiempo", days = WEEK_DAYS, recurring = true
+            alternative = true, tag = "Llega a tiempo", days = WEEK_DAYS, recurring = true, shift = "MATUTINO", direction = "ENTRADA"
         )
     )
 
