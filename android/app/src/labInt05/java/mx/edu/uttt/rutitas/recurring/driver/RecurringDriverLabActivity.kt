@@ -12,6 +12,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
+import mx.edu.uttt.rutitas.BuildConfig
+import mx.edu.uttt.rutitas.R
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.CancellationException
@@ -38,7 +40,7 @@ import java.util.concurrent.TimeUnit
 
 /** Isolated actor-a conductor laboratory. Compiled only in labInt05; never production UI. */
 class RecurringDriverLabActivity : ComponentActivity() {
-    private val base = "http://10.0.2.2:8086/api/v1/".toHttpUrl()
+    private val base = BuildConfig.RECURRING_BASE_URL.toHttpUrl()
     private val zone = ZoneId.of("America/Mexico_City")
     private var reads: RecurringReadLabClient? = null
     private var client: RecurringDriverLabClient? = null
@@ -92,7 +94,8 @@ class RecurringDriverLabActivity : ComponentActivity() {
             text = title; isAllCaps = false; setOnClickListener { action() }; root.addView(this)
         }
         label("Rutitas | Conductor LAB", 23f)
-        label("Experimental · actor-a · host local 8086 · no producción, cuentas ni viajes reales")
+        label(getString(R.string.lab_driver_host_label, BuildConfig.RECURRING_HOST_BASE_URL.toHttpUrl().port))
+        label(getString(R.string.lab_driver_writes_blocked))
         code = field("Código sintético local de 32 caracteres", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         connect = button("Conectar como conductor sintético") { login() }
         refresh = button("Consultar mis publicaciones") { work { refreshRoutes() } }
@@ -146,7 +149,8 @@ class RecurringDriverLabActivity : ComponentActivity() {
             override fun writeTo(sink: BufferedSink) = delegate.writeTo(sink)
             override fun isOneShot() = true
         }
-        val request = Request.Builder().url("http://10.0.2.2:8086/lab/session")
+        val request = Request.Builder().url(BuildConfig.RECURRING_HOST_BASE_URL.toHttpUrl().newBuilder()
+            .addPathSegments("lab/session").build())
             .header("Cache-Control", "no-store").post(body).build()
         return http.newCall(request).execute().use { response ->
             if (response.code != 200) return null
@@ -183,6 +187,10 @@ class RecurringDriverLabActivity : ComponentActivity() {
     }
 
     private fun createPublication() {
+        if (!BuildConfig.DRIVER_WRITES_ENABLED) {
+            result.text = getString(R.string.lab_driver_writes_blocked)
+            return
+        }
         val c = client ?: return
         try {
             val draft = DriverPublicationDraft(
@@ -197,6 +205,10 @@ class RecurringDriverLabActivity : ComponentActivity() {
     }
 
     private fun updateCapacity() {
+        if (!BuildConfig.DRIVER_WRITES_ENABLED) {
+            result.text = getString(R.string.lab_driver_writes_blocked)
+            return
+        }
         val c = client ?: return; val selected = owner ?: return
         val value = capacity.text.toString().toIntOrNull() ?: return
         try { begin(c.updatePublication(selected.id, DriverPublicationUpdate(expectedVersion = selected.version, capacity = value))) }
@@ -204,6 +216,10 @@ class RecurringDriverLabActivity : ComponentActivity() {
     }
 
     private fun scheduleTrip() {
+        if (!BuildConfig.DRIVER_WRITES_ENABLED) {
+            result.text = getString(R.string.lab_driver_writes_blocked)
+            return
+        }
         val c = client ?: return; val selected = owner ?: return
         try {
             val draft = DriverTripSchedule(LocalDate.parse(serviceDate.text.toString()), departure.text.toString().trim(),
@@ -267,8 +283,10 @@ class RecurringDriverLabActivity : ComponentActivity() {
     private fun EditText.number(): Double = text.toString().trim().toDouble()
     private fun render() {
         val enabled = !busy && client != null
-        refresh.isEnabled = enabled; load.isEnabled = enabled; change.isEnabled = enabled && owner != null
-        create.isEnabled = enabled; schedule.isEnabled = enabled && owner != null
+        val canWrite = enabled && BuildConfig.DRIVER_WRITES_ENABLED
+        refresh.isEnabled = enabled; load.isEnabled = enabled
+        create.isEnabled = canWrite; schedule.isEnabled = canWrite && owner != null
+        change.isEnabled = canWrite && owner != null
         reservations.isEnabled = enabled; retry.isEnabled = !busy && pendingCommand != null
     }
     private fun work(block: suspend () -> Unit) {

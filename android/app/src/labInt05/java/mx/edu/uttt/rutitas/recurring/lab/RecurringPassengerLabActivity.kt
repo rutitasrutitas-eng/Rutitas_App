@@ -15,6 +15,8 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.lifecycle.lifecycleScope
+import mx.edu.uttt.rutitas.BuildConfig
+import mx.edu.uttt.rutitas.R
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.CancellationException
@@ -51,7 +53,7 @@ import java.util.concurrent.TimeUnit
  * Closing the process loses recovery state; use only against a disposable host.
  */
 class RecurringPassengerLabActivity : ComponentActivity() {
-    private val base = "http://10.0.2.2:8086/api/v1/".toHttpUrl()
+    private val base = BuildConfig.RECURRING_BASE_URL.toHttpUrl()
     private val zone = ZoneId.of("America/Mexico_City")
     private lateinit var code: EditText
     private lateinit var date: EditText
@@ -106,7 +108,8 @@ class RecurringPassengerLabActivity : ComponentActivity() {
         replay = button("Repetir última operación confirmada") {
             pending = last; snapshot = null; work { executePending() }
         }
-        message = text("Conecta con el host local 8086. No cierres la app durante una operación pendiente.", 14f)
+        message = text(getString(R.string.lab_passenger_host_message,
+            BuildConfig.RECURRING_HOST_BASE_URL.toHttpUrl().port), 14f)
         setContentView(ScrollView(this).apply { isFillViewport = true; addView(root) })
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -143,7 +146,8 @@ class RecurringPassengerLabActivity : ComponentActivity() {
             override fun writeTo(sink: BufferedSink) = delegate.writeTo(sink)
             override fun isOneShot() = true
         }
-        val req = Request.Builder().url("http://10.0.2.2:8086/lab/session").header("Cache-Control", "no-store").post(body).build()
+        val req = Request.Builder().url(BuildConfig.RECURRING_HOST_BASE_URL.toHttpUrl().newBuilder()
+            .addPathSegments("lab/session").build()).header("Cache-Control", "no-store").post(body).build()
         return client.newCall(req).execute().use { response ->
             if (response.code != 200) return null
             val source = response.body?.source() ?: return null

@@ -190,3 +190,12 @@ DaRa autorizó por escrito el experimento Android `labInt05` de conductor recurr
 - PUSH P1: dos fixtures restaurados de blobs originales (442 bytes, 15 LF, sin CR/BOM); causas de longitud corregidas mediante `.gitattributes` más restauración byte-exact, sin cambiar resultados esperados.
 - Backend local no conectado desde la pantalla y no se ejecutaron escrituras; contrato candidato mantiene Gate SDD-1 no aprobado/C08 pendiente. Prueba host actor-a `NOT_RUN`. `.NET tests` continúa `BLOCKED` por Windows App Control `0x800711C7`; no se eludió.
 - Sin push/PR: la CI existente no compila el source set `labInt05`, y el almacenamiento de artefactos de Actions no fue inspeccionado, así que no se acreditó costo cero de operación remota. No se modificó Backend ni servicios externos.
+
+### Validación final de consolidación labInt05 — 2026-12-07
+
+- Se preservan los commits aceptados `f95497b9ce52722c719ded6dbf18c8cdd3790ea6` y `61b46e1036ebe8d2f199d2b80caf894a3fee131b`.
+- Después de localizar el SDK Android existente, se ejecutó `:app:testLabInt05UnitTest :app:lintLabInt05 :app:assembleLabInt05`: **124/124 JUnit PASS**, 0 fallidas, 0 errores, 0 omitidas; lint PASS, 0 errores y 83 advertencias; assemble PASS. El primer intento no arrancó por falta de `ANDROID_HOME`; se repitió con el SDK existente sin modificar `local.properties` ni incluir rutas locales en Git.
+- El flujo sintético conductor + dos pasajeros se cubrió solo con MockWebServer, reutilizando los clientes C08 existentes. No se llamó al host ni se ejecutaron mutaciones conectadas; las mutaciones del conductor permanecen bloqueadas con `DRIVER_WRITES_ENABLED=false`.
+- Backend y recurrencia están centralizados en `8085` y `8086`; Maps Mock `8087` sigue sin endpoint separado en el cliente de Ame y requiere confirmación. No se cambió su destino.
+- `scripts/verify_project.py` y `git diff --check` PASS. CI remoto NOT_RUN; workflow manual preparado sin APK/artefactos/caché persistente y no activado. Sin push, PR, merge, despliegue ni uso de servicios externos.
+- Detalles: `docs/android-006/ANDROID006_Consolidacion_Compatibilidad.md` y `docs/android-006/tasks.md`. Gate SDD-1 continúa NO APROBADO.

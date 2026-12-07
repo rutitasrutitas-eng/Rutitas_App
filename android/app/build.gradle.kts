@@ -21,6 +21,7 @@ val backendBaseUrl = System.getenv("RUTITAS_BACKEND_URL")
         "RUTITAS_BACKEND_URL",
         "https://example.invalid/api/v1/"
     )
+val labInt05RecurringHostBaseUrl = "http://10.0.2.2:8086/"
 
 require(
     backendBaseUrl.startsWith("https://") &&
@@ -92,12 +93,23 @@ android {
             versionNameSuffix = "-int05"
             buildConfigField("boolean", "ENABLE_MAPS_MOCK", "true")
             buildConfigField("boolean", "ALLOW_SYNTHETIC_REGISTRATION", "true")
+            buildConfigField("boolean", "DRIVER_WRITES_ENABLED", "false")
             isDebuggable = true
             buildConfigField("boolean", "DEMO_MODE", "false")
             buildConfigField(
                 "String",
                 "BACKEND_BASE_URL",
                 "\"http://10.0.2.2:8085/api/v1/\""
+            )
+            buildConfigField(
+                "String",
+                "RECURRING_BASE_URL",
+                "\"${labInt05RecurringHostBaseUrl}api/v1/\""
+            )
+            buildConfigField(
+                "String",
+                "RECURRING_HOST_BASE_URL",
+                "\"$labInt05RecurringHostBaseUrl\""
             )
         }
         release {

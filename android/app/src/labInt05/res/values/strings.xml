@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lab_driver_host_label">Experimental · actor-a · host local %1$d · no producción, cuentas ni viajes reales</string>
+    <string name="lab_driver_writes_blocked">Escrituras de conductor bloqueadas; no se envió ninguna solicitud.</string>
+    <string name="lab_passenger_host_message">Conecta con el host local %1$d. No cierres la app durante una operación pendiente.</string>
+</resources>
