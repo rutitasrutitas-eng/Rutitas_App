@@ -8,7 +8,8 @@ import java.net.URI
 class RecurringPortConfigurationTest {
     @Test fun labVariantsKeepBackendRecurringAndMapsOriginsSeparated() {
         val expectedBackendPort = when (BuildConfig.BUILD_TYPE) {
-            "labInt05", "labMapsQa", "labRecurringGet" -> 8085
+            "labInt05", "labMapsQa" -> 8085
+            "labRecurringGet" -> 8086
             else -> error("Run this regression only for labInt05/labMapsQa/labRecurringGet variants.")
         }
         assertEquals(expectedBackendPort, URI(BuildConfig.BACKEND_BASE_URL).port)

@@ -144,7 +144,8 @@ android {
             isDebuggable = true
 
             buildConfigField("boolean", "DEMO_MODE", "false")
-            buildConfigField("boolean", "RECURRING_READS_ENABLED", "false")
+            buildConfigField("boolean", "RECURRING_READS_ENABLED", "true")
+            buildConfigField("String", "BACKEND_BASE_URL", "\"http://10.0.2.2:8086/api/v1/\"")
             buildConfigField("boolean", "DRIVER_WRITES_ENABLED", "false")
             buildConfigField("boolean", "ENABLE_MAPS_MOCK", "false")
             buildConfigField("boolean", "ALLOW_SYNTHETIC_REGISTRATION", "false")
