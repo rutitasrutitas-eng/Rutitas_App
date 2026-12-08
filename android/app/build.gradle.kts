@@ -34,8 +34,8 @@ require(
 val uploadStore = System.getenv("ANDROID_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
 val uploadPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
 val uploadAlias = System.getenv("ANDROID_KEY_ALIAS")?.takeIf { it.isNotBlank() }
-val keyPassword = System.getenv("ANDROID_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
-val canSignRelease = listOf(uploadStore, uploadPassword, uploadAlias, keyPassword).all { it != null }
+val uploadKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+val canSignRelease = listOf(uploadStore, uploadPassword, uploadAlias, uploadKeyPassword).all { it != null }
 
 
 android {
@@ -70,7 +70,7 @@ android {
                 storeFile = file(requireNotNull(uploadStore))
                 storePassword = requireNotNull(uploadPassword)
                 keyAlias = requireNotNull(uploadAlias)
-                keyPassword = requireNotNull(keyPassword)
+                keyPassword = requireNotNull(uploadKeyPassword)
             }
         }
     }
@@ -302,6 +302,46 @@ val verifyConnectedRelease by tasks.registering {
 
         logger.lifecycle("Release HTTPS configuration: PASS")
     }
+}
+
+// Impide generar un AAB Release sin la firma de subida.
+// No aplica a Debug, laboratorios, pruebas ni Lint.
+val uploadStoreFile = uploadStore?.let { file(it) }
+val verifyReleaseSigning by tasks.registering {
+    group = "verification"
+    description = "Bloquea el AAB Release sin clave de subida configurada."
+
+    doLast {
+        if (!canSignRelease) {
+            throw org.gradle.api.GradleException(
+                "Release bloqueado: faltan variables de firma ANDROID_KEYSTORE_FILE, " +
+                    "ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS o ANDROID_KEY_PASSWORD."
+            )
+        }
+        if (uploadStoreFile?.isFile != true) {
+            throw org.gradle.api.GradleException(
+                "Release bloqueado: ANDROID_KEYSTORE_FILE no apunta a un archivo existente."
+            )
+        }
+        if (
+            uploadStoreFile.name.equals("debug.keystore", ignoreCase = true) ||
+            uploadAlias.equals("androiddebugkey", ignoreCase = true)
+        ) {
+            throw org.gradle.api.GradleException(
+                "Release bloqueado: no se admite la firma de desarrollo."
+            )
+        }
+
+        logger.lifecycle("Release signing configuration: PASS")
+    }
+}
+
+tasks.matching {
+    it.name == "bundleRelease" ||
+        it.name == "packageReleaseBundle" ||
+        it.name == "signReleaseBundle"
+}.configureEach {
+    dependsOn(verifyReleaseSigning)
 }
 
 tasks.matching {
