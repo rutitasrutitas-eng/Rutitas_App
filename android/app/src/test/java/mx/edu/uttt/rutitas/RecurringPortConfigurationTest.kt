@@ -10,13 +10,18 @@ class RecurringPortConfigurationTest {
         val expectedBackendPort = when (BuildConfig.BUILD_TYPE) {
             "labInt05", "labMapsQa" -> 8085
             "labRecurringGet" -> 8086
-            else -> error("Run this regression only for labInt05/labMapsQa/labRecurringGet variants.")
+            "debug", "release" -> {
+                assertFalse(BuildConfig.RECURRING_READS_ENABLED)
+                return
+            }
+            else -> error("Unsupported variant for recurring port regression.")
         }
+        assertEquals(BuildConfig.BUILD_TYPE == "labRecurringGet", BuildConfig.RECURRING_READS_ENABLED)
         assertEquals(expectedBackendPort, URI(BuildConfig.BACKEND_BASE_URL).port)
         assertEquals(8086, URI(BuildConfig.RECURRING_BASE_URL).port)
         assertEquals(BuildConfig.RECURRING_BASE_URL, BuildConfig.RECURRING_BACKEND_BASE_URL)
-        assertEquals("http://10.0.2.2:8086/", BuildConfig.RECURRING_HOST_BASE_URL)
+        assertEquals("http://10.0.2.2:8086/", BuildConfig::class.java.getField("RECURRING_HOST_BASE_URL").get(null) as String)
         assertEquals(8087, URI(BuildConfig.MAPS_MOCK_BASE_URL).port)
-        assertFalse(BuildConfig.DRIVER_WRITES_ENABLED)
+        assertFalse(BuildConfig::class.java.getField("DRIVER_WRITES_ENABLED").getBoolean(null))
     }
 }
