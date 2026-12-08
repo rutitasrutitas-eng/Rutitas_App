@@ -46,7 +46,7 @@ object NetworkModule {
     @Provides
     @Singleton
     fun candidateRecurringReadAccess(): CandidateRecurringReadAccess =
-        CandidateRecurringReadAccess { false }
+        CandidateRecurringReadAccess { BuildConfig.DEBUG && !BuildConfig.DEMO_MODE && BuildConfig.RECURRING_READS_ENABLED }
 
     @Provides @Singleton
     fun okHttp(): OkHttpClient = OkHttpClient.Builder()

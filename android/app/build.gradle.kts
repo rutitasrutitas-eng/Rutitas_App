@@ -53,6 +53,7 @@ android {
 
         // Modo DEMO: todo funciona con datos locales (Room). Cambiar a false al tener backend.
         buildConfigField("boolean", "DEMO_MODE", "true")
+        buildConfigField("boolean", "RECURRING_READS_ENABLED", "false")
         buildConfigField("boolean", "ALLOW_SYNTHETIC_REGISTRATION", "false")
         buildConfigField("String", "BACKEND_BASE_URL", "\"$backendBaseUrl\"")
         buildConfigField("String", "RECURRING_BASE_URL", "\"$backendBaseUrl\"")
