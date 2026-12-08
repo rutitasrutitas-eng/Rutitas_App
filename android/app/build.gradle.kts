@@ -137,6 +137,18 @@ android {
                 "\"$labInt05RecurringHostBaseUrl\""
             )
         }
+        create("labRecurringGet") {
+            initWith(getByName("labInt05"))
+            applicationIdSuffix = ".recget"
+            versionNameSuffix = "-recget"
+            isDebuggable = true
+
+            buildConfigField("boolean", "DEMO_MODE", "false")
+            buildConfigField("boolean", "RECURRING_READS_ENABLED", "false")
+            buildConfigField("boolean", "DRIVER_WRITES_ENABLED", "false")
+            buildConfigField("boolean", "ENABLE_MAPS_MOCK", "false")
+            buildConfigField("boolean", "ALLOW_SYNTHETIC_REGISTRATION", "false")
+        }
         create("labMapsQa") {
             initWith(getByName("labInt05"))
             applicationIdSuffix = ".mapsqa"
