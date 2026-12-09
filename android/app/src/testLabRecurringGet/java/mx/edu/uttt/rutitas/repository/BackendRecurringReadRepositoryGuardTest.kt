@@ -73,17 +73,19 @@ class BackendRecurringReadRepositoryGuardTest {
         val f = fixture()
         try {
             f.server.enqueue(json("""{"items":[],"page":1,"pageSize":20,"total":0,"totalPages":0}"""))
-            f.server.enqueue(json("""{"privateMarker":"synthetic-only"}"""))
+            f.server.enqueue(json("""{"publishedRouteId":"pub-1","catalogRouteId":null,"origin":{"name":"Origin","lat":19.5,"lng":-99.1},"destination":{"name":"Destination","lat":19.6,"lng":-99.2},"recurring":false,"days":[],"departureLocalTime":"08:00","timeZoneId":"America/Mexico_City","defaultCapacity":3,"status":"PUBLISHED","version":1,"defaultPricePerSeat":{"amountMinor":0,"currency":"MXN"},"defaultOperationalDurationMinutes":60,"defaultWaitMinutes":0,"pickupPoints":[{"pickupPointId":"pickup-1","location":{"name":"Origin","lat":19.5,"lng":-99.1},"order":0}],"projection":"VISIBLE"}"""))
             f.server.enqueue(json("""{"items":[],"page":1,"pageSize":20,"total":0,"totalPages":0}"""))
-            f.server.enqueue(json("""{"tripInstanceId":"trip-1"}"""))
-            f.server.enqueue(json("""{"items":[]}"""))
-            f.server.enqueue(json("""{"items":[]}"""))
+            f.server.enqueue(json("""{"tripInstanceId":"trip-1","publishedRouteId":"pub-1","serviceDate":"2026-12-08","departureAtUtc":"2026-12-08T15:00:00Z","timeZoneId":"America/Mexico_City","capacity":3,"availableSeats":2,"occupiedSeats":1,"status":"SCHEDULED","bookingEnabled":true,"bookingDisabledReason":null,"version":1,"conditionsVersion":1,"departureLocalTime":"09:00","origin":{"name":"Origin","lat":19.5,"lng":-99.1},"destination":{"name":"Destination","lat":19.6,"lng":-99.2},"pickupPoints":[]}"""))
+            f.server.enqueue(json("""{"items":[],"page":1,"pageSize":20,"total":0,"totalPages":0}"""))
+            f.server.enqueue(json("""{"items":[],"page":1,"pageSize":20,"total":0,"totalPages":0}"""))
 
             f.repository.publications()
             val publicationDetail = f.repository.publicationDetail("pub-1")
-            assertFalse(publicationDetail.toString().contains("synthetic-only"))
+            assertEquals("pub-1", publicationDetail.publishedRouteId)
             f.repository.trips("pub-1", "2026-12-07", "2026-12-30")
-            f.repository.tripDetail("trip-1")
+            val tripDetail = f.repository.tripDetail("trip-1")
+            assertEquals("trip-1", tripDetail.tripInstanceId)
+            assertEquals("SCHEDULED", tripDetail.status)
             f.repository.myBookings()
             f.repository.tripBookings("trip-1")
 
@@ -105,6 +107,12 @@ class BackendRecurringReadRepositoryGuardTest {
             }
             assertEquals("2026-12-07", requests[2].requestUrl?.queryParameter("from"))
             assertEquals("2026-12-30", requests[2].requestUrl?.queryParameter("to"))
+            assertEquals("1", requests[0].requestUrl?.queryParameter("page"))
+            assertEquals("20", requests[0].requestUrl?.queryParameter("pageSize"))
+            assertEquals("1", requests[2].requestUrl?.queryParameter("page"))
+            assertEquals("20", requests[2].requestUrl?.queryParameter("pageSize"))
+            assertEquals("1", requests[4].requestUrl?.queryParameter("page"))
+            assertEquals("20", requests[4].requestUrl?.queryParameter("pageSize"))
             assertEquals(6, f.server.requestCount)
         } finally {
             f.server.shutdown()
@@ -203,6 +211,65 @@ class BackendRecurringReadRepositoryGuardTest {
             f.repository.publications(scope = "mine")
             val request = f.server.takeRequest(3, TimeUnit.SECONDS) ?: error("Missing request")
             assertEquals("mine", request.requestUrl?.queryParameter("scope"))
+        } finally {
+            f.server.shutdown()
+        }
+    }
+
+    @Test
+    fun paginationIsForwardedAndInvalidPageIsRejectedBeforeTransport() = runBlocking {
+        val f = fixture()
+        try {
+            assertThrows(IllegalArgumentException::class.java) {
+                runBlocking { f.repository.publications(page = 0) }
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                runBlocking { f.repository.publications(page = 1, pageSize = 101) }
+            }
+            assertEquals(0, f.server.requestCount)
+
+            f.server.enqueue(json("""{"items":[],"page":2,"pageSize":50,"total":51,"totalPages":2}"""))
+            val result = f.repository.publications(scope = "mine", page = 2, pageSize = 50)
+            assertEquals(2, result.page)
+            val request = f.server.takeRequest(3, TimeUnit.SECONDS) ?: error("Missing request")
+            assertEquals("mine", request.requestUrl?.queryParameter("scope"))
+            assertEquals("2", request.requestUrl?.queryParameter("page"))
+            assertEquals("50", request.requestUrl?.queryParameter("pageSize"))
+        } finally {
+            f.server.shutdown()
+        }
+    }
+
+    @Test
+    fun driverBookingProjectionIsTypedAndRedactsPassengerDataFromString() = runBlocking {
+        val f = fixture()
+        try {
+            f.server.enqueue(json("""{"items":[{"bookingId":"booking-1","tripInstanceId":"trip-1","seats":1,"status":"CONFIRMED","createdAtUtc":"2026-12-08T12:00:00Z","cancelledAtUtc":null,"passengerId":"passenger-synthetic","passengerDisplayName":"Synthetic Passenger Canary","pickupPointId":"pickup-1"}],"page":1,"pageSize":20,"total":1,"totalPages":1}"""))
+            val page = f.repository.tripBookings("trip-1")
+            assertEquals(1, page.items.size)
+            assertEquals("CONFIRMED", page.items.single().status)
+            assertFalse(page.items.single().toString().contains("Synthetic Passenger Canary"))
+            val request = f.server.takeRequest(3, TimeUnit.SECONDS) ?: error("Missing request")
+            assertEquals("1", request.requestUrl?.queryParameter("page"))
+            assertEquals("20", request.requestUrl?.queryParameter("pageSize"))
+        } finally {
+            f.server.shutdown()
+        }
+    }
+
+    @Test
+    fun oversizedReadResponseIsRejectedBeforeJsonParsing() = runBlocking {
+        val f = fixture()
+        try {
+            f.server.enqueue(
+                MockResponse().setResponseCode(200)
+                    .addHeader("Content-Type", "application/json")
+                    .setBody("{" + " ".repeat(1_048_577) + "}")
+            )
+            assertThrows(IllegalStateException::class.java) {
+                runBlocking { f.repository.myBookings() }
+            }
+            assertEquals(1, f.server.requestCount)
         } finally {
             f.server.shutdown()
         }

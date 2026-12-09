@@ -65,7 +65,11 @@ sealed class BookingResult {
  * One instance per synthetic session; discard it on logout/account change.
  * Blocking calls must be dispatched off the main thread. Recovery is explicit, in memory only.
  */
-class BookingLabClient(private val base: HttpUrl, private val syntheticBearer: String) {
+class BookingLabClient(
+    private val base: HttpUrl,
+    private val syntheticBearer: String,
+    private val writesEnabled: Boolean = mx.edu.uttt.rutitas.BuildConfig.RECURRING_WRITES_ENABLED
+) {
     init { require(syntheticBearer.length in 1..8192 && syntheticBearer.all { it.code in 33..126 }) }
     // Constructor enforces loopback/emulator HTTP, exact path, no credentials/query/fragment.
     private val issuer = C08IssuerClient(base)
@@ -73,14 +77,18 @@ class BookingLabClient(private val base: HttpUrl, private val syntheticBearer: S
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .callTimeout(10, TimeUnit.SECONDS).build()
 
-    fun issue(command: BookingCommand): BookingIssuance = when (val result = issuer.issue(command.intent, syntheticBearer)) {
-        is C08IssueResult.Issued -> BookingIssuance.Ready(this, command, result)
-        is C08IssueResult.Rejected -> BookingIssuance.Rejected(result.status, result.code)
-        C08IssueResult.Unknown -> BookingIssuance.Unknown
+    fun issue(command: BookingCommand): BookingIssuance {
+        if (!writesEnabled) return BookingIssuance.Rejected(0, "RECURRING_WRITES_DISABLED")
+        return when (val result = issuer.issue(command.intent, syntheticBearer)) {
+            is C08IssueResult.Issued -> BookingIssuance.Ready(this, command, result)
+            is C08IssueResult.Rejected -> BookingIssuance.Rejected(result.status, result.code)
+            C08IssueResult.Unknown -> BookingIssuance.Unknown
+        }
     }
 
     /** Submit or explicitly recover with the SAME Ready object; no new key, UUID or body. */
     fun submit(ready: BookingIssuance.Ready): BookingResult {
+        if (!writesEnabled) return BookingResult.HttpFailure(0, "RECURRING_WRITES_DISABLED")
         require(ready.owner === this) { "Credential belongs to another laboratory session" }
         val command = ready.command
         val intent = command.intent

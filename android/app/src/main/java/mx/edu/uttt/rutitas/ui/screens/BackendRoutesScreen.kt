@@ -46,22 +46,21 @@ fun BackendRoutesScreen(
                 Text("Volver a mi cuenta")
             }
 
-            if (
-                mx.edu.uttt.rutitas.BuildConfig.DEBUG &&
-                !mx.edu.uttt.rutitas.utils.AppConfig.DEMO_MODE
-            ) {
-                OutlinedButton(
-                    onClick = onOpenBooking,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Preparar reserva (Testing)")
-                }
-
+            if (!mx.edu.uttt.rutitas.utils.AppConfig.DEMO_MODE) {
                 OutlinedButton(
                     onClick = onOpenRecurring,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Explorar viajes recurrentes (Testing)")
+                    Text("Publicaciones, viajes y lecturas recurrentes")
+                }
+
+                if (mx.edu.uttt.rutitas.BuildConfig.DEBUG) {
+                    OutlinedButton(
+                        onClick = onOpenBooking,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Preparar reserva (Testing)")
+                    }
                 }
             }
 

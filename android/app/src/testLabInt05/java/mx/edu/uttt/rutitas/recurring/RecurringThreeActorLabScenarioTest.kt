@@ -55,8 +55,9 @@ class RecurringThreeActorLabScenarioTest {
         val passengerTwoToken = "synthetic-passenger-two-bearer"
         val driver = RecurringDriverLabClient(base, driverToken, clock, mutationsEnabled = true)
         val driverReads = RecurringReadLabClient(base, driverToken)
-        val passengerOne = BookingLabClient(base, passengerOneToken)
-        val passengerTwo = BookingLabClient(base, passengerTwoToken)
+        // Explicitly enabled only for this synthetic MockWebServer contract fixture.
+        val passengerOne = BookingLabClient(base, passengerOneToken, writesEnabled = true)
+        val passengerTwo = BookingLabClient(base, passengerTwoToken, writesEnabled = true)
 
         server.enqueue(issued(publishIntent, "driver-publication-key-" + "a".repeat(32)))
         server.enqueue(saved(201, publication))

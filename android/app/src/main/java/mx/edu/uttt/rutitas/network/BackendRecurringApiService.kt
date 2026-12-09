@@ -17,8 +17,8 @@ import mx.edu.uttt.rutitas.data.BackendSessionBinding
  * Contratos HTTP recurrentes para Testing aislado.
  *
  * No habilita endpoints ni modifica el modo DEMO.
- * Los DTOs definitivos se incorporaran al validar
- * los esquemas OpenAPI y las respuestas del laboratorio.
+ * Los DTOs de las lecturas candidatas se concilian con OpenAPI
+ * 0.3.0-candidate.reads.1; esto no acredita disponibilidad del runtime.
  */
 interface BackendRecurringApiService {
 
@@ -27,8 +27,10 @@ interface BackendRecurringApiService {
     suspend fun listPublications(
         @Header("Authorization") authorization: String,
         @Tag binding: BackendSessionBinding,
-        @Query("scope") scope: String = "visible"
-    ): Response<BackendPublishedRoutePageReadDto>
+        @Query("scope") scope: String = "visible",
+        @Query("page") page: Int = 1,
+        @Query("pageSize") pageSize: Int = 20
+    ): Response<ResponseBody>
 
     @GET("published-routes/{id}")
     suspend fun getPublication(
@@ -56,16 +58,18 @@ interface BackendRecurringApiService {
         @Path("id") publicationId: String,
         @Query("from") from: String,
         @Query("to") to: String,
+        @Query("page") page: Int = 1,
+        @Query("pageSize") pageSize: Int = 20,
         @Header("Authorization") authorization: String,
         @Tag binding: BackendSessionBinding
-    ): Response<BackendTripPageReadDto>
+    ): Response<ResponseBody>
 
     @GET("trips/{id}")
     suspend fun getTrip(
         @Path("id") tripId: String,
         @Header("Authorization") authorization: String,
         @Tag binding: BackendSessionBinding
-    ): Response<BackendTripInstanceReadDto>
+    ): Response<ResponseBody>
 
     @POST("published-routes/{id}/trips")
     suspend fun createTrip(
@@ -105,14 +109,18 @@ interface BackendRecurringApiService {
     @GET("bookings/me")
     suspend fun getMyBookings(
         @Header("Authorization") authorization: String,
-        @Tag binding: BackendSessionBinding
+        @Tag binding: BackendSessionBinding,
+        @Query("page") page: Int = 1,
+        @Query("pageSize") pageSize: Int = 20
     ): Response<ResponseBody>
 
     @GET("trips/{id}/bookings")
     suspend fun getTripBookings(
         @Path("id") tripId: String,
         @Header("Authorization") authorization: String,
-        @Tag binding: BackendSessionBinding
+        @Tag binding: BackendSessionBinding,
+        @Query("page") page: Int = 1,
+        @Query("pageSize") pageSize: Int = 20
     ): Response<ResponseBody>
 
     // Emision de credenciales de idempotencia

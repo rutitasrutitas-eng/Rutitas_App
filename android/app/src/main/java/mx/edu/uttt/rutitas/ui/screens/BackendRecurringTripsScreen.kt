@@ -19,8 +19,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.google.gson.JsonObject
 import mx.edu.uttt.rutitas.network.BackendPublishedRouteReadDto
+import mx.edu.uttt.rutitas.network.BackendRecurringLocationDto
 import mx.edu.uttt.rutitas.network.BackendTripInstanceReadDto
 import mx.edu.uttt.rutitas.viewmodel.BackendRecurringTripsViewModel
 import mx.edu.uttt.rutitas.ui.components.RutitasTopBar
@@ -33,16 +33,8 @@ private val rutitasBlue = RColors.Blue
 private val rutitasNavy = RColors.Text
 
 
-private fun placeLabel(location: JsonObject): String {
-    for (field in listOf("name", "label", "address", "description")) {
-        val value = location.get(field)
-        if (value != null && value.isJsonPrimitive) {
-            val label = runCatching { value.asString }.getOrNull()
-            if (!label.isNullOrBlank()) return label
-        }
-    }
-    return "Ubicacion por consultar"
-}
+private fun placeLabel(location: BackendRecurringLocationDto): String =
+    location.name.ifBlank { "Ubicación por consultar" }
 
 @Composable
 fun BackendRecurringTripsScreen(
@@ -110,6 +102,19 @@ fun BackendRecurringTripsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFF475569)
                         )
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = ui.scope == "visible",
+                                onClick = { vm.loadPublications(scope = "visible") },
+                                label = { Text("Visibles") }
+                            )
+                            FilterChip(
+                                selected = ui.scope == "mine",
+                                onClick = { vm.loadPublications(scope = "mine") },
+                                label = { Text("Mías") }
+                            )
+                        }
 
                         Text(
                             text = "Periodo de salidas (máximo 30 días)",
@@ -211,8 +216,9 @@ fun BackendRecurringTripsScreen(
             ) { publication ->
                 PublishedRouteCard(
                     publication = publication,
-                    enabled = !ui.loading &&
-                        publication.status == "PUBLISHED",
+                    detailEnabled = !ui.loading,
+                    tripsEnabled = !ui.loading && publication.status == "PUBLISHED",
+                    onDetails = { vm.openPublicationDetail(publication.publishedRouteId) },
                     onSelect = {
                         vm.selectPublication(
                             publication.publishedRouteId,
@@ -221,6 +227,38 @@ fun BackendRecurringTripsScreen(
                         )
                     }
                 )
+            }
+
+            if (ui.hasLoadedPublications) {
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { vm.loadPublications(pageNumber = ui.publicationPage - 1) },
+                            enabled = !ui.loading && ui.publicationPage > 1
+                        ) { Text("Anterior") }
+                        Text("Página ${ui.publicationPage} de ${ui.publicationTotalPages}", modifier = Modifier.padding(top = 14.dp))
+                        OutlinedButton(
+                            onClick = { vm.loadPublications(pageNumber = ui.publicationPage + 1) },
+                            enabled = !ui.loading && ui.publicationPage.toLong() < ui.publicationTotalPages
+                        ) { Text("Siguiente") }
+                    }
+                }
+            }
+
+            ui.publicationDetail?.let { publication ->
+                item {
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Detalle de publicación", style = MaterialTheme.typography.titleMedium)
+                            Text("${placeLabel(publication.origin)} → ${placeLabel(publication.destination)}")
+                            Text("Estado: ${publication.status}; versión: ${publication.version}")
+                            Text("Proyección: ${publication.projection ?: "no indicada"}")
+                            publication.defaultPricePerSeat?.let { Text("Precio base: ${it.amountMinor} centavos ${it.currency}") }
+                            publication.defaultOperationalDurationMinutes?.let { Text("Duración: $it min") }
+                            OutlinedButton(onClick = vm::clearPublicationDetail) { Text("Cerrar detalle") }
+                        }
+                    }
+                }
             }
 
             if (ui.selectedPublicationId != null) {
@@ -239,14 +277,53 @@ fun BackendRecurringTripsScreen(
                 ) { trip ->
                     TripOptionCard(
                         trip = trip,
-                        enabled = !ui.loading &&
-                            trip.status == "SCHEDULED" &&
-                            trip.bookingEnabled &&
-                            trip.availableSeats > 0,
+                        enabled = !ui.loading,
+                        onBookings = { vm.loadDriverBookings(trip.tripInstanceId) },
                         onSelect = {
                             vm.selectTrip(trip.tripInstanceId)
                         }
                     )
+                }
+            }
+
+            if (ui.selectedPublicationId != null && ui.trips.isNotEmpty()) {
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { vm.selectPublication(ui.selectedPublicationId!!, tripRangeFrom, tripRangeTo, ui.tripPage - 1) },
+                            enabled = !ui.loading && ui.tripPage > 1
+                        ) { Text("Salidas anteriores") }
+                        Text("Página ${ui.tripPage} de ${ui.tripTotalPages}", modifier = Modifier.padding(top = 14.dp))
+                        OutlinedButton(
+                            onClick = { vm.selectPublication(ui.selectedPublicationId!!, tripRangeFrom, tripRangeTo, ui.tripPage + 1) },
+                            enabled = !ui.loading && ui.tripPage.toLong() < ui.tripTotalPages
+                        ) { Text("Salidas siguientes") }
+                    }
+                }
+            }
+
+            ui.driverBookings?.let { page ->
+                item {
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Reservaciones de la salida", style = MaterialTheme.typography.titleMedium)
+                            if (page.items.isEmpty()) Text("No hay reservaciones en esta página.")
+                            page.items.forEach { booking ->
+                                Text("${booking.status} · ${booking.seats} asiento(s) · ${booking.createdAtUtc}")
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = { ui.driverBookingTripId?.let { vm.loadDriverBookings(it, page.page - 1) } },
+                                    enabled = !ui.loading && page.page > 1
+                                ) { Text("Anterior") }
+                                Text("Página ${page.page} de ${page.totalPages}", modifier = Modifier.padding(top = 14.dp))
+                                OutlinedButton(
+                                    onClick = { ui.driverBookingTripId?.let { vm.loadDriverBookings(it, page.page + 1) } },
+                                    enabled = !ui.loading && page.page.toLong() < page.totalPages
+                                ) { Text("Siguiente") }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -265,7 +342,9 @@ fun BackendRecurringTripsScreen(
 @Composable
 private fun PublishedRouteCard(
     publication: BackendPublishedRouteReadDto,
-    enabled: Boolean,
+    detailEnabled: Boolean,
+    tripsEnabled: Boolean,
+    onDetails: () -> Unit,
     onSelect: () -> Unit
 ) {
     Card(
@@ -297,9 +376,17 @@ private fun PublishedRouteCard(
                 style = MaterialTheme.typography.bodySmall
             )
 
+            OutlinedButton(
+                onClick = onDetails,
+                enabled = detailEnabled,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Ver detalle de publicación")
+            }
+
             Button(
                 onClick = onSelect,
-                enabled = enabled,
+                enabled = tripsEnabled,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Ver proximas salidas")
@@ -312,6 +399,7 @@ private fun PublishedRouteCard(
 private fun TripOptionCard(
     trip: BackendTripInstanceReadDto,
     enabled: Boolean,
+    onBookings: () -> Unit,
     onSelect: () -> Unit
 ) {
     Card(
@@ -339,19 +427,22 @@ private fun TripOptionCard(
                     else Color(0xFF64748B)
             )
 
-            if (!enabled) {
-                Text(
-                    text = "Reserva no disponible",
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
+            Text("Estado: ${trip.status}; reserva habilitada: ${trip.bookingEnabled}")
 
             OutlinedButton(
                 onClick = onSelect,
                 enabled = enabled,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Ver detalles del viaje")
+                Text("Consultar detalle del viaje")
+            }
+
+            OutlinedButton(
+                onClick = onBookings,
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Consultar reservaciones (titular)")
             }
         }
     }
@@ -421,6 +512,12 @@ internal fun SelectedTripCard(
                 Text(
                     text = "Lugares disponibles: ${trip.availableSeats}"
                 )
+                trip.driver?.let { Text("Conductor: ${it.displayName}") }
+                trip.vehicle?.let { vehicle ->
+                    Text("Vehículo: ${vehicle.make} ${vehicle.model} · ${vehicle.color}")
+                    Text("Asientos habilitados: ${vehicle.enabledPassengerSeats}")
+                }
+                trip.pricePerSeat?.let { Text("Precio por asiento: ${it.amountMinor} centavos ${it.currency}") }
             }
         }
 
@@ -492,10 +589,7 @@ internal fun SelectedTripCard(
  * Nunca se utiliza para una solicitud HTTP ni una reserva.
  */
 internal fun qaPreviewTrip058(): BackendTripInstanceReadDto {
-    fun location(name: String): JsonObject =
-        JsonObject().apply {
-            addProperty("name", name)
-        }
+    fun location(name: String) = BackendRecurringLocationDto(name, 0.0, 0.0)
 
     return BackendTripInstanceReadDto(
         tripInstanceId = "QA_PREVIEW_TRIP_058",

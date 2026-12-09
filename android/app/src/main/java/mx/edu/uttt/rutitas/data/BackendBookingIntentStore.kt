@@ -10,6 +10,7 @@ import android.util.Base64
 import dagger.hilt.android.qualifiers.ApplicationContext
 import org.json.JSONObject
 import java.security.KeyStore
+import java.time.Instant
 import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -34,6 +35,8 @@ data class PendingBackendBookingIntent(
     val bodyJson: String?,
     val idempotencyKey: String?,
     val state: String,
+    /** Original server-issued admission expiry; never extended or regenerated locally. */
+    val admissionExpiresAtUtc: String? = null,
     /** Missing in the original encrypted v1 record; retained as a compatible default. */
     val protocol: String = "BOOKING_V1"
 )
@@ -96,6 +99,7 @@ class BackendBookingIntentStore @Inject constructor(
             put("bodyJson", intent.bodyJson ?: JSONObject.NULL)
             put("idempotencyKey", intent.idempotencyKey ?: JSONObject.NULL)
             put("state", intent.state)
+            put("admissionExpiresAtUtc", intent.admissionExpiresAtUtc ?: JSONObject.NULL)
             put("protocol", intent.protocol)
         }
 
@@ -166,6 +170,8 @@ class BackendBookingIntentStore @Inject constructor(
             idempotencyKey = if (json.isNull("idempotencyKey")) null
                              else json.getString("idempotencyKey"),
             state = json.getString("state"),
+            admissionExpiresAtUtc = if (json.isNull("admissionExpiresAtUtc")) null
+                else json.getString("admissionExpiresAtUtc"),
             protocol = json.optString("protocol", "BOOKING_V1")
         )
 
@@ -201,6 +207,7 @@ class BackendBookingIntentStore @Inject constructor(
                 )) {
                     "Estado C08 pendiente no reconocido."
                 }
+                intent.admissionExpiresAtUtc?.let { Instant.parse(it) }
             }
             else -> error("Protocolo pendiente no reconocido; requiere reconciliacion.")
         }
@@ -291,9 +298,11 @@ class BackendBookingIntentStore @Inject constructor(
         accountId: String,
         environment: String,
         intentId: String,
-        key: String
+        key: String,
+        admissionExpiresAtUtc: String? = null
     ) {
         require(key.matches(Regex("[A-Za-z0-9._~-]{32,2048}")))
+        admissionExpiresAtUtc?.let { Instant.parse(it) }
 
         val current = requireNotNull(
             loadForAccount(accountId, environment)
@@ -303,11 +312,15 @@ class BackendBookingIntentStore @Inject constructor(
         check(current.state == "PREPARED" ||
             (current.protocol == "C08_0.3" && current.state == "ISSUANCE_UNKNOWN"))
         check(current.idempotencyKey == null)
+        if (current.protocol == "C08_0.3") {
+            requireNotNull(admissionExpiresAtUtc) { "La emision C08 requiere conservar su expiracion original." }
+        }
 
         persist(
             current.copy(
                 idempotencyKey = key,
-                state = "CREDENTIALED"
+                state = "CREDENTIALED",
+                admissionExpiresAtUtc = admissionExpiresAtUtc
             )
         )
     }

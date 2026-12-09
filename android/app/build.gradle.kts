@@ -54,6 +54,7 @@ android {
         // Modo DEMO: todo funciona con datos locales (Room). Cambiar a false al tener backend.
         buildConfigField("boolean", "DEMO_MODE", "true")
         buildConfigField("boolean", "RECURRING_READS_ENABLED", "false")
+        buildConfigField("boolean", "RECURRING_WRITES_ENABLED", "false")
         buildConfigField("boolean", "ALLOW_SYNTHETIC_REGISTRATION", "false")
         buildConfigField("String", "BACKEND_BASE_URL", "\"$backendBaseUrl\"")
         buildConfigField("String", "RECURRING_BASE_URL", "\"$backendBaseUrl\"")
@@ -109,6 +110,7 @@ android {
             buildConfigField("boolean", "ENABLE_MAPS_MOCK", "true")
             buildConfigField("boolean", "ALLOW_SYNTHETIC_REGISTRATION", "true")
             buildConfigField("boolean", "DRIVER_WRITES_ENABLED", "false")
+            buildConfigField("boolean", "RECURRING_WRITES_ENABLED", "false")
             isDebuggable = true
             buildConfigField("boolean", "DEMO_MODE", "false")
             buildConfigField(
@@ -147,6 +149,7 @@ android {
             buildConfigField("boolean", "RECURRING_READS_ENABLED", "true")
             buildConfigField("String", "BACKEND_BASE_URL", "\"http://10.0.2.2:8086/api/v1/\"")
             buildConfigField("boolean", "DRIVER_WRITES_ENABLED", "false")
+            buildConfigField("boolean", "RECURRING_WRITES_ENABLED", "false")
             buildConfigField("boolean", "ENABLE_MAPS_MOCK", "false")
             buildConfigField("boolean", "ALLOW_SYNTHETIC_REGISTRATION", "false")
         }
@@ -243,6 +246,7 @@ dependencies {
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
     androidTestImplementation("androidx.room:room-testing:2.6.1")
+    androidTestImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }
 
 // ANDROID-RELEASE-V2-CONNECTED-001

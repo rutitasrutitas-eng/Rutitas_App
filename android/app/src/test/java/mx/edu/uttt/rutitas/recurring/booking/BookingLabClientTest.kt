@@ -12,11 +12,23 @@ class BookingLabClientTest {
     private val id = UUID.fromString("11111111-2222-4333-8444-555555555555")
     private val key = "synthetic-credential-" + "x".repeat(32)
     private fun create() = BookingCommand.create(id, "trip-1", 2, "pickup-1", 4)
-    private fun client(s: MockWebServer) = BookingLabClient(s.url("/api/v1/").newBuilder().host("127.0.0.1").build(), "synthetic-bearer")
+    private fun client(s: MockWebServer, writesEnabled: Boolean = true) = BookingLabClient(
+        s.url("/api/v1/").newBuilder().host("127.0.0.1").build(), "synthetic-bearer", writesEnabled
+    )
     private fun issued() = MockResponse().setBody("""{"intentId":"$id","idempotencyKey":"$key","issuedAtUtc":"2026-12-07T07:00:00Z","admissionExpiresAtUtc":"2026-12-08T07:00:00Z"}""")
     private fun confirmed(replayed: Boolean = false, trip: String = "trip-1") = MockResponse().setResponseCode(201)
         .addHeader("Idempotency-Replayed",replayed.toString()).setBody("""{"bookingId":"booking-1","tripInstanceId":"$trip","seats":2,"status":"CONFIRMED","acceptedConditions":{"seats":2,"conditionsVersion":4,"pickupPoint":{"pickupPointId":"pickup-1"}}}""")
     private fun ready(c: BookingLabClient, command: BookingCommand) = c.issue(command) as BookingIssuance.Ready
+
+    @Test fun recurringWritesAreDeniedByDefaultWithoutNetwork() { MockWebServer().use { s ->
+        s.start()
+        val c = BookingLabClient(
+            s.url("/api/v1/").newBuilder().host("127.0.0.1").build(), "synthetic-bearer"
+        )
+        val rejected = c.issue(create()) as BookingIssuance.Rejected
+        assertEquals(0, rejected.status); assertEquals("RECURRING_WRITES_DISABLED", rejected.code)
+        assertEquals(0, s.requestCount)
+    } }
     @Test fun createsWithExactBinding() { MockWebServer().use { s ->
         s.start(); s.enqueue(issued()); s.enqueue(confirmed()); val c = client(s)
         val r = c.submit(ready(c,create())) as BookingResult.Confirmed

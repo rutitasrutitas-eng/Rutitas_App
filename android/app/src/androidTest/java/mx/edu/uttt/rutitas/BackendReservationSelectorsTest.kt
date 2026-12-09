@@ -14,8 +14,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.google.gson.JsonObject
 import mx.edu.uttt.rutitas.network.BackendRecurringPickupPointDto
+import mx.edu.uttt.rutitas.network.BackendRecurringLocationDto
 import mx.edu.uttt.rutitas.ui.components.BackendPickupPointSelector
 import mx.edu.uttt.rutitas.ui.components.BackendSeatSelector
 import org.junit.Assert.assertEquals
@@ -123,9 +123,7 @@ class BackendReservationSelectorsTest {
     }
 
     private fun previewPoints(): List<BackendRecurringPickupPointDto> {
-        fun location(name: String) = JsonObject().apply {
-            addProperty("name", name)
-        }
+        fun location(name: String) = BackendRecurringLocationDto(name, 19.0, -99.0)
 
         return listOf(
             BackendRecurringPickupPointDto(

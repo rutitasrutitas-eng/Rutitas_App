@@ -7,8 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.google.gson.JsonObject
 import mx.edu.uttt.rutitas.network.BackendRecurringPickupPointDto
+import mx.edu.uttt.rutitas.network.BackendRecurringLocationDto
 import mx.edu.uttt.rutitas.ui.theme.RColors
 
 /**
@@ -92,18 +92,5 @@ fun BackendPickupPointSelector(
     }
 }
 
-private fun pickupLabel(location: JsonObject, index: Int): String {
-    for (field in listOf("name", "label", "address", "description")) {
-        val value = location.get(field)
-
-        if (value != null && value.isJsonPrimitive) {
-            val text = runCatching { value.asString }.getOrNull()
-
-            if (!text.isNullOrBlank()) {
-                return text
-            }
-        }
-    }
-
-    return "Punto de encuentro ${index + 1}"
-}
+private fun pickupLabel(location: BackendRecurringLocationDto, index: Int): String =
+    location.name.takeIf(String::isNotBlank) ?: "Punto de encuentro ${index + 1}"

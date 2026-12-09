@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import mx.edu.uttt.rutitas.data.BackendSessionState
 import mx.edu.uttt.rutitas.network.BackendPublishedRouteReadDto
+import mx.edu.uttt.rutitas.network.BackendBookingPageReadDto
+import mx.edu.uttt.rutitas.network.BackendDriverBookingPageReadDto
 import mx.edu.uttt.rutitas.network.BackendTripInstanceReadDto
 import mx.edu.uttt.rutitas.repository.BackendRecurringReadRepository
 import javax.inject.Inject
@@ -21,6 +23,15 @@ data class BackendRecurringTripsUiState(
     val trips: List<BackendTripInstanceReadDto> = emptyList(),
     val selectedPublicationId: String? = null,
     val selectedTrip: BackendTripInstanceReadDto? = null,
+    val scope: String = "visible",
+    val publicationPage: Int = 1,
+    val publicationTotalPages: Long = 0L,
+    val tripPage: Int = 1,
+    val tripTotalPages: Long = 0L,
+    val publicationDetail: BackendPublishedRouteReadDto? = null,
+    val driverBookings: BackendDriverBookingPageReadDto? = null,
+    val driverBookingTripId: String? = null,
+    val myBookings: BackendBookingPageReadDto? = null,
     val errorMessage: String? = null,
     val hasLoadedPublications: Boolean = false
 )
@@ -47,8 +58,10 @@ class BackendRecurringTripsViewModel @Inject constructor(
         }
     }
 
-    fun loadPublications() {
+    fun loadPublications(scope: String = mutableState.value.scope, pageNumber: Int = 1) {
         if (mutableState.value.loading) return
+        require(scope == "visible" || scope == "mine")
+        if (pageNumber < 1) return
         val revision = session.currentRevision()
         if (session.user.value == null) return
 
@@ -62,6 +75,10 @@ class BackendRecurringTripsViewModel @Inject constructor(
                             trips = emptyList(),
                             selectedPublicationId = null,
                             selectedTrip = null,
+                            scope = scope,
+                            publicationPage = pageNumber,
+                            publicationDetail = null,
+                            driverBookings = null,
                             hasLoadedPublications = false
                         )
                     }
@@ -69,13 +86,19 @@ class BackendRecurringTripsViewModel @Inject constructor(
             ) return@launch
 
             try {
-                val page = repository.publications(expectedSessionRevision = revision)
+                val page = repository.publications(
+                    expectedSessionRevision = revision,
+                    scope = scope,
+                    page = pageNumber
+                )
 
                 session.ifCurrentRevision(revision) {
                     mutableState.update {
                         it.copy(
                             loading = false,
                             publications = page.items,
+                            publicationPage = page.page,
+                            publicationTotalPages = page.totalPages,
                             hasLoadedPublications = true
                         )
                     }
@@ -96,8 +119,32 @@ class BackendRecurringTripsViewModel @Inject constructor(
         }
     }
 
-    fun selectPublication(publicationId: String, from: String, to: String) {
+    fun openPublicationDetail(publicationId: String) {
         if (mutableState.value.loading) return
+        val revision = session.currentRevision()
+        viewModelScope.launch {
+            if (!session.ifCurrentRevision(revision) {
+                    mutableState.update { it.copy(loading = true, errorMessage = null, publicationDetail = null) }
+                }
+            ) return@launch
+            try {
+                val detail = repository.publicationDetail(publicationId, revision)
+                session.ifCurrentRevision(revision) {
+                    mutableState.update { it.copy(loading = false, publicationDetail = detail) }
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                session.ifCurrentRevision(revision) {
+                    mutableState.update { it.copy(loading = false, errorMessage = error.message ?: "No fue posible consultar la publicación.") }
+                }
+            }
+        }
+    }
+
+    fun selectPublication(publicationId: String, from: String, to: String, pageNumber: Int = 1) {
+        if (mutableState.value.loading) return
+        if (pageNumber < 1) return
 
         val publication = mutableState.value.publications
             .firstOrNull { it.publishedRouteId == publicationId }
@@ -114,7 +161,9 @@ class BackendRecurringTripsViewModel @Inject constructor(
                             errorMessage = null,
                             selectedPublicationId = publicationId,
                             selectedTrip = null,
-                            trips = emptyList()
+                            trips = emptyList(),
+                            tripPage = pageNumber,
+                            driverBookings = null
                         )
                     }
                 }
@@ -125,14 +174,17 @@ class BackendRecurringTripsViewModel @Inject constructor(
                     publicationId,
                     from = from,
                     to = to,
-                    expectedSessionRevision = revision
+                    expectedSessionRevision = revision,
+                    page = pageNumber
                 )
 
                 session.ifCurrentRevision(revision) {
                     mutableState.update {
                         it.copy(
                             loading = false,
-                            trips = page.items
+                            trips = page.items,
+                            tripPage = page.page,
+                            tripTotalPages = page.totalPages
                         )
                     }
                 }
@@ -152,6 +204,29 @@ class BackendRecurringTripsViewModel @Inject constructor(
         }
     }
 
+    fun loadDriverBookings(tripId: String, pageNumber: Int = 1) {
+        if (mutableState.value.loading || pageNumber < 1) return
+        val revision = session.currentRevision()
+        viewModelScope.launch {
+            if (!session.ifCurrentRevision(revision) {
+                    mutableState.update { it.copy(loading = true, errorMessage = null, driverBookings = null, driverBookingTripId = tripId) }
+                }
+            ) return@launch
+            try {
+                val page = repository.tripBookings(tripId, revision, page = pageNumber)
+                session.ifCurrentRevision(revision) {
+                    mutableState.update { it.copy(loading = false, driverBookings = page, driverBookingTripId = tripId) }
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                session.ifCurrentRevision(revision) {
+                    mutableState.update { it.copy(loading = false, errorMessage = error.message ?: "No fue posible consultar las reservaciones.") }
+                }
+            }
+        }
+    }
+
     fun selectTrip(tripId: String) {
         if (mutableState.value.loading) return
 
@@ -159,16 +234,6 @@ class BackendRecurringTripsViewModel @Inject constructor(
             .firstOrNull { it.tripInstanceId == tripId }
             ?: return
 
-        if (
-            trip.status != "SCHEDULED" ||
-            !trip.bookingEnabled ||
-            trip.availableSeats <= 0
-        ) {
-            mutableState.update {
-                it.copy(errorMessage = "Este viaje no admite nuevas reservas.")
-            }
-            return
-        }
         val revision = session.currentRevision()
 
         viewModelScope.launch {
@@ -184,14 +249,6 @@ class BackendRecurringTripsViewModel @Inject constructor(
                     tripId,
                     expectedSessionRevision = revision
                 )
-
-                check(
-                    detail.status == "SCHEDULED" &&
-                    detail.bookingEnabled &&
-                    detail.availableSeats > 0
-                ) {
-                    "El viaje ya no admite reservas."
-                }
 
                 session.ifCurrentRevision(revision) {
                     mutableState.update {
@@ -227,5 +284,9 @@ class BackendRecurringTripsViewModel @Inject constructor(
                 errorMessage = null
             )
         }
+    }
+
+    fun clearPublicationDetail() {
+        mutableState.update { it.copy(publicationDetail = null, errorMessage = null) }
     }
 }

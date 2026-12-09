@@ -1,5 +1,6 @@
 package mx.edu.uttt.rutitas.repository
 
+import com.google.gson.Gson
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import mx.edu.uttt.rutitas.BuildConfig
@@ -7,15 +8,16 @@ import mx.edu.uttt.rutitas.data.BackendSessionBinding
 import mx.edu.uttt.rutitas.data.BackendSessionState
 import mx.edu.uttt.rutitas.data.SecureTokenStore
 import mx.edu.uttt.rutitas.network.BackendPublishedRoutePageReadDto
+import mx.edu.uttt.rutitas.network.BackendPublishedRouteReadDto
 import mx.edu.uttt.rutitas.network.BackendRecurringApiService
+import mx.edu.uttt.rutitas.network.BackendBookingPageReadDto
+import mx.edu.uttt.rutitas.network.BackendDriverBookingPageReadDto
 import mx.edu.uttt.rutitas.network.BackendTripInstanceReadDto
 import mx.edu.uttt.rutitas.network.BackendTripPageReadDto
-import com.google.gson.JsonElement
-import com.google.gson.JsonParser
-import java.nio.ByteBuffer
-import java.nio.charset.CodingErrorAction
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
 import okhttp3.ResponseBody
 import retrofit2.Response
 import javax.inject.Inject
@@ -42,12 +44,14 @@ class BackendRecurringReadRepository @Inject constructor(
         private const val MAX_RESPONSE_BYTES = 1_048_576L
     }
 
+    private val gson = Gson()
+
     private fun currentBinding(expectedSessionRevision: Long? = null): BackendSessionBinding =
         session.bind(tokenStore.read(), expectedSessionRevision)
 
     private fun requireTestingAccess(binding: BackendSessionBinding) {
-        check(BuildConfig.DEBUG && !BuildConfig.DEMO_MODE) {
-            "Las consultas recurrentes solo se admiten en Testing."
+        check(BuildConfig.DEBUG) {
+            "Las consultas recurrentes solo se admiten en builds de depuracion."
         }
 
         check(session.isCurrent(binding) && binding.matchesToken(tokenStore.read())) {
@@ -62,35 +66,28 @@ class BackendRecurringReadRepository @Inject constructor(
         }
     }
 
-    private fun <T : Any> requireSuccess(
-        response: Response<T>,
-        operation: String
-    ): T {
-        check(response.isSuccessful) {
-            "No se pudo completar $operation (HTTP ${response.code()})."
-        }
-
-        return requireNotNull(response.body()) {
-            "Respuesta vacia en $operation."
-        }
-    }
-
     suspend fun publications(
         expectedSessionRevision: Long? = null,
-        scope: String = "visible"
+        scope: String = "visible",
+        page: Int = 1,
+        pageSize: Int = 20
     ): BackendPublishedRoutePageReadDto =
         mutex.withLock {
             require(scope == "visible" || scope == "mine") { "Alcance de consulta invalido." }
+            requireValidPage(page, pageSize)
             val binding = currentBinding(expectedSessionRevision)
             requireTestingAccess(binding)
 
-            requireSuccess(
+            parseBoundedResponse(
                 api.listPublications(
                     authorization = binding.authorizationHeader(),
                     binding = binding,
-                    scope = scope
+                    scope = scope,
+                    page = page,
+                    pageSize = pageSize
                 ),
-                "consulta de publicaciones"
+                "consulta de publicaciones",
+                BackendPublishedRoutePageReadDto::class.java
             ).also { requireTestingAccess(binding) }
         }
 
@@ -98,7 +95,9 @@ class BackendRecurringReadRepository @Inject constructor(
         publicationId: String,
         from: String,
         to: String,
-        expectedSessionRevision: Long? = null
+        expectedSessionRevision: Long? = null,
+        page: Int = 1,
+        pageSize: Int = 20
     ): BackendTripPageReadDto = mutex.withLock {
         require(publicationId.matches(Regex("[A-Za-z0-9_-]{1,64}"))) {
             "Identificador de publicacion invalido."
@@ -113,19 +112,23 @@ class BackendRecurringReadRepository @Inject constructor(
         require(days in 0..MAX_DATE_RANGE_DAYS) {
             "El rango de consulta debe abarcar como maximo 30 dias."
         }
+        requireValidPage(page, pageSize)
 
         val binding = currentBinding(expectedSessionRevision)
         requireTestingAccess(binding)
 
-        requireSuccess(
+        parseBoundedResponse(
             api.listTrips(
                 publicationId = publicationId,
                 from = fromDate.toString(),
                 to = toDate.toString(),
+                page = page,
+                pageSize = pageSize,
                 authorization = binding.authorizationHeader(),
                 binding = binding
             ),
-            "consulta de viajes"
+            "consulta de viajes",
+            BackendTripPageReadDto::class.java
         ).also { requireTestingAccess(binding) }
     }
 
@@ -140,13 +143,14 @@ class BackendRecurringReadRepository @Inject constructor(
         val binding = currentBinding(expectedSessionRevision)
         requireTestingAccess(binding)
 
-        val trip = requireSuccess(
+        val trip = parseBoundedResponse(
             api.getTrip(
                 tripId = tripId,
                 authorization = binding.authorizationHeader(),
                 binding = binding
             ),
-            "detalle del viaje"
+            "detalle del viaje",
+            BackendTripInstanceReadDto::class.java
         )
 
         requireTestingAccess(binding)
@@ -158,53 +162,65 @@ class BackendRecurringReadRepository @Inject constructor(
         trip
     }
 
-    /** GET /published-routes/{id}; body remains candidate JSON until its schema is ratified. */
+    /** GET /published-routes/{id}; uses the candidate PublishedRoute projection. */
     suspend fun publicationDetail(
         publicationId: String,
         expectedSessionRevision: Long? = null
-    ): GuardedCandidateJson = mutex.withLock {
+    ): BackendPublishedRouteReadDto = mutex.withLock {
         requireValidId(publicationId, "publicacion")
         val binding = currentBinding(expectedSessionRevision)
         requireTestingAccess(binding)
-        val response = api.getPublication(
+        val result = parseBoundedResponse(api.getPublication(
             id = publicationId,
             authorization = binding.authorizationHeader(),
             binding = binding
-        )
-        val result = parseCandidateJson(response, "detalle de publicacion")
+        ), "detalle de publicacion", BackendPublishedRouteReadDto::class.java)
         requireTestingAccess(binding)
+        check(result.publishedRouteId == publicationId) {
+            "El Backend devolvio una publicacion diferente a la solicitada."
+        }
         result
     }
 
-    /** GET /bookings/me; data is not logged or exposed through toString(). */
+    /** GET /bookings/me; typed page, no automatic persistence or payload logging. */
     suspend fun myBookings(
-        expectedSessionRevision: Long? = null
-    ): GuardedCandidateJson = mutex.withLock {
+        expectedSessionRevision: Long? = null,
+        page: Int = 1,
+        pageSize: Int = 20
+    ): BackendBookingPageReadDto = mutex.withLock {
+        requireValidPage(page, pageSize)
         val binding = currentBinding(expectedSessionRevision)
         requireTestingAccess(binding)
         val response = api.getMyBookings(
             authorization = binding.authorizationHeader(),
-            binding = binding
+            binding = binding,
+            page = page,
+            pageSize = pageSize
         )
-        val result = parseCandidateJson(response, "reservaciones propias")
+        val result = parseBoundedResponse(response, "reservaciones propias", BackendBookingPageReadDto::class.java)
         requireTestingAccess(binding)
         result
     }
 
-    /** GET /trips/{id}/bookings; response schema and minimization remain contract-gated. */
+    /** GET /trips/{id}/bookings; only the contract's minimized owner projection. */
     suspend fun tripBookings(
         tripId: String,
-        expectedSessionRevision: Long? = null
-    ): GuardedCandidateJson = mutex.withLock {
+        expectedSessionRevision: Long? = null,
+        page: Int = 1,
+        pageSize: Int = 20
+    ): BackendDriverBookingPageReadDto = mutex.withLock {
         requireValidId(tripId, "viaje")
+        requireValidPage(page, pageSize)
         val binding = currentBinding(expectedSessionRevision)
         requireTestingAccess(binding)
         val response = api.getTripBookings(
             tripId = tripId,
             authorization = binding.authorizationHeader(),
-            binding = binding
+            binding = binding,
+            page = page,
+            pageSize = pageSize
         )
-        val result = parseCandidateJson(response, "reservaciones del viaje")
+        val result = parseBoundedResponse(response, "reservaciones del viaje", BackendDriverBookingPageReadDto::class.java)
         requireTestingAccess(binding)
         result
     }
@@ -215,10 +231,16 @@ class BackendRecurringReadRepository @Inject constructor(
         }
     }
 
-    private fun parseCandidateJson(
+    private fun requireValidPage(page: Int, pageSize: Int) {
+        require(page >= 1) { "La pagina debe ser mayor o igual a 1." }
+        require(pageSize in 1..100) { "El tamano de pagina debe estar entre 1 y 100." }
+    }
+
+    private fun <T : Any> parseBoundedResponse(
         response: Response<ResponseBody>,
-        operation: String
-    ): GuardedCandidateJson {
+        operation: String,
+        type: Class<T>
+    ): T {
         check(response.isSuccessful) {
             response.errorBody()?.close()
             "No se pudo completar $operation (HTTP ${response.code()})."
@@ -226,19 +248,19 @@ class BackendRecurringReadRepository @Inject constructor(
         val body = requireNotNull(response.body()) { "Respuesta vacia en $operation." }
         body.use {
             val source = it.source()
-            check(!source.request(MAX_RESPONSE_BYTES + 1L) ||
-                source.buffer.size <= MAX_RESPONSE_BYTES
-            ) { "Respuesta demasiado grande para $operation." }
-            val bytes = source.buffer.readByteArray()
-            check(bytes.size.toLong() <= MAX_RESPONSE_BYTES) {
+            source.request(MAX_RESPONSE_BYTES + 1L)
+            check(source.buffer.size <= MAX_RESPONSE_BYTES) {
                 "Respuesta demasiado grande para $operation."
             }
+            val bytes = source.buffer.readByteArray()
             val text = Charsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
                 .decode(ByteBuffer.wrap(bytes))
                 .toString()
-            return GuardedCandidateJson(JsonParser.parseString(text))
+            return requireNotNull(gson.fromJson(text, type)) {
+                "Respuesta vacia en $operation."
+            }
         }
     }
 }
@@ -246,9 +268,4 @@ class BackendRecurringReadRepository @Inject constructor(
 /** Hilt binds the production/lab implementation closed; tests can inject an isolated allow policy. */
 fun interface CandidateRecurringReadAccess {
     fun isEnabled(): Boolean
-}
-
-/** Wrapper intentionally avoids logging the response payload by default. */
-class GuardedCandidateJson internal constructor(val value: JsonElement) {
-    override fun toString(): String = "GuardedCandidateJson(payload=[redacted])"
 }
