@@ -2,18 +2,18 @@
 
 Este documento responde las preguntas 1 y 2 de la auditoría.
 
-- **Medido en:** rama `feature/android-071-integracion-dara`, commit `13ece73`, el 9 de diciembre de 2026.
-- **Resultado:** Android tiene **12 de 21 controles en PASS (57 %)**. En el commit `bc63397` tenía 5 de 21 (24 %).
+- **Medido en:** rama `feature/android-071-integracion-dara`, commit `fc46b51`, el 9 de diciembre de 2026.
+- **Resultado:** Android tiene **15 de 21 controles en PASS (71 %)**. En el commit `13ece73` tenía 12 de 21 (57 %) y en `bc63397`, 5 de 21 (24 %).
 - **OWASP:** Android cumple de forma **parcial** OWASP Mobile Top 10 (2024): 4 riesgos cubiertos, 5 parciales y 1 sin evaluar a fondo (M10).
 - **Criterio:** solo cuenta como PASS lo que tiene evidencia en el repositorio o lo que Infraestructura y Seguridad acreditó. Las pruebas simuladas no cuentan como PASS para controles que requieren el proveedor real.
 
 ## 1. Porcentaje de seguridad
 
 ```
-Seguridad = controles en PASS / controles aplicables x 100 = 12 / 21 x 100 = 57 %
+Seguridad = controles en PASS / controles aplicables x 100 = 15 / 21 x 100 = 71 %
 ```
 
-| # | Control | bc63397 | 13ece73 | Evidencia |
+| # | Control | bc63397 | fc46b51 | Evidencia |
 | --- | --- | --- | --- | --- |
 | 1 | Escaneo de secretos en el historial | FAIL | PASS | `.github/workflows/ci.yml` (Gitleaks v8.30.0 fijado por digest); falso positivo CANDIDATE_KEY_SHA dictaminado FAVORABLE |
 | 2 | SAST | FAIL | PASS | `ci.yml`, trabajo `sast-codeql` (CodeQL `security-extended`, java-kotlin) |
@@ -27,15 +27,15 @@ Seguridad = controles en PASS / controles aplicables x 100 = 12 / 21 x 100 = 57 
 | 10 | Sin redirecciones ni reintentos automáticos | PASS | PASS | Clientes en `di/AppModule.kt`, `maps/MapsModule.kt` y `profilephoto/ProfilePhotoModule.kt` |
 | 11 | Funciones de laboratorio apagadas en Release | PASS | PASS | `LabFeatureIsolationTest`, `SyntheticRegistrationIsolationTest` |
 | 12 | Respeto de límites del servidor (Retry-After) | FAIL | PASS | `maps/MapsRetryAfter.kt`; repositorios de Maps, foto y moderación |
-| 13 | Acciones de CD fijadas por SHA | FAIL | FAIL | `package-release.yml` y `play-internal.yml` usan `@v6` y `@v4` |
+| 13 | Acciones de CD fijadas por SHA | FAIL | PASS | `package-release.yml` y `play-internal.yml` (commit `73f7d90`) |
 | 14 | SBOM del artefacto | FAIL | FAIL | No existe |
-| 15 | Mínimo privilegio en permisos | FAIL | FAIL | `android.permission.CAMERA` declarado sin uso en el código |
+| 15 | Mínimo privilegio en permisos | FAIL | PASS | CAMERA retirado (`fb9f7c5`); manifiestos finales de 5 APK y Release verificados con aapt2; `ManifestLeastPrivilegeTest` |
 | 16 | Pinning de certificado | FAIL | FAIL | No existe |
 | 17 | Integridad del dispositivo y la app (Play Integrity) | FAIL | FAIL | No existe |
 | 18 | Moderación de imágenes con proveedor real | FAIL | FAIL | Cliente listo (`profilephoto/`), proveedor pendiente |
 | 19 | Moderación de texto con proveedor real | FAIL | FAIL | Cliente listo (`moderation/`), proveedor pendiente |
 | 20 | Eliminación de cuenta | FAIL | FAIL | No existe |
-| 21 | Pruebas conectadas contra Azure Testing | FAIL | FAIL | Ventana coordinada con Seguridad, pendiente de ejecutar |
+| 21 | Pruebas conectadas contra Azure Testing | FAIL | PASS | Corrida del 9 de diciembre, revisión `91959de`; ver `docs/PRUEBAS_MANUALES_Y_CONECTADAS.md` |
 
 Controles de base que también se verificaron, pero no entran en el conteo porque no cambiaron en esta etapa:
 - `android:usesCleartextTraffic="false"` y `android:allowBackup="false"` en `AndroidManifest.xml`.
@@ -46,11 +46,11 @@ Controles de base que también se verificaron, pero no entran en el conteo porqu
 | Riesgo | Estado | Controles y evidencia | Falta |
 | --- | --- | --- | --- |
 | M1 Uso indebido de credenciales | Cumple | Sin secretos en el código (Gitleaks en CI); la firma se lee de variables de entorno y no está en el repositorio; Android solo usa el JWT de la sesión, sin claves de Azure | — |
-| M2 Cadena de suministro insegura | Parcial | CodeQL, `dependency-review`, `dependency-submission`, acciones de CI fijadas por SHA | Fijar las acciones de CD por SHA; SBOM |
+| M2 Cadena de suministro insegura | Parcial | CodeQL, `dependency-review`, `dependency-submission`, acciones de CI y CD fijadas por SHA, Gitleaks | SBOM; fijar `labint05-check.yml` |
 | M3 Autenticación y autorización inseguras | Cumple | JWT por sesión, interceptor que rechaza solicitudes de otra sesión, logout con revocación, propietario resuelto por el servidor | — |
 | M4 Validación insuficiente de entradas y salidas | Parcial | Validación estricta de respuestas (Maps, foto y moderación); límites de tamaño y formato de imagen; texto de 1 a 2000 caracteres | Moderación real de texto e imagen |
 | M5 Comunicación insegura | Parcial | Solo HTTPS (`usesCleartextTraffic="false"`, validación HTTPS en Release y en `labAzureReads`) | Pinning de certificado |
-| M6 Controles de privacidad insuficientes | Parcial | Se quitan GPS y metadatos de las fotos; la copia local se borra al cambiar de cuenta; `allowBackup="false"` | Quitar `CAMERA`; eliminación de cuenta |
+| M6 Controles de privacidad insuficientes | Parcial | Sin permiso de cámara; fotos en almacenamiento privado, sin GPS ni metadatos; cada foto queda ligada a la sesión que la tomó (`74dda46`, `fc46b51`); `allowBackup="false"` | Eliminación de cuenta |
 | M7 Protección insuficiente del binario | Parcial | R8 con ofuscación en Release | Play Integrity |
 | M8 Configuración de seguridad incorrecta | Cumple | Funciones de laboratorio apagadas en Release y verificadas con pruebas; registro HTTP apagado en Release; componentes no exportados salvo el de inicio | — |
 | M9 Almacenamiento de datos inseguro | Cumple | Token cifrado con AES/GCM y AndroidKeyStore; sin respaldo automático; foto solo en memoria | — |
