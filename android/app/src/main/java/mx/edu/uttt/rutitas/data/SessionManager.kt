@@ -8,11 +8,13 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Cuenta y generación de sesión que iniciaron una operación (ANDROID-071.15).
+ * Cuenta, generación e instancia de proceso que iniciaron una operación (ANDROID-071.15).
  * La generación cambia cada vez que cambia la cuenta, así que A -> B -> A y
  * cerrar sesión e iniciar con la misma cuenta producen sesiones distintas.
+ * [instanceId] es único por proceso: tras reiniciarse la app, la generación vuelve
+ * a empezar, pero una operación de un proceso anterior nunca coincide.
  */
-data class SessionOwner(val userId: Long, val generation: Long)
+data class SessionOwner(val userId: Long, val generation: Long, val instanceId: String)
 
 /** Lo que necesita la UI de fotos para ligar una captura o selección a su sesión. */
 interface PhotoSessionGate {
@@ -31,6 +33,9 @@ class SessionManager @Inject constructor() : PhotoSessionGate {
     /** Protegido por [lock]; aumenta cuando cambia la cuenta (incluido cerrar sesión). */
     private var generation = 0L
 
+    /** Único por instancia (una por proceso, porque es @Singleton). */
+    private val instanceId: String = java.util.UUID.randomUUID().toString()
+
     fun update(block: (Session) -> Session) {
         synchronized(lock) {
             while (true) {
@@ -45,11 +50,12 @@ class SessionManager @Inject constructor() : PhotoSessionGate {
     }
 
     override fun owner(): SessionOwner? = synchronized(lock) {
-        _state.value.user?.id?.let { SessionOwner(it, generation) }
+        _state.value.user?.id?.let { SessionOwner(it, generation, instanceId) }
     }
 
     override fun isCurrent(owner: SessionOwner?): Boolean = owner != null && synchronized(lock) {
-        _state.value.user?.id == owner.userId && generation == owner.generation
+        _state.value.user?.id == owner.userId && generation == owner.generation &&
+            instanceId == owner.instanceId
     }
 
     /** Aplica [block] solo si [owner] sigue siendo la sesión vigente. */

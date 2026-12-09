@@ -34,6 +34,8 @@ import java.io.FileOutputStream
 /**
  * ANDROID-071.15: una foto tomada o elegida en una sesión nunca se guarda en otra,
  * ni en A -> B, ni en A -> B -> A, ni tras cerrar e iniciar sesión con la misma cuenta.
+ * Una operación vieja nunca sobrescribe una foto más reciente ni toca documentos de otra
+ * sesión, y ningún camino deja temporales de cámara huérfanos.
  */
 @RunWith(AndroidJUnit4::class)
 class PhotoOwnerIsolationTest {
@@ -50,7 +52,8 @@ class PhotoOwnerIsolationTest {
     private val keys = listOf(
         "profile_981001", "profile_981002",
         "user_981001_vehicle", "user_981002_vehicle",
-        "user_981001_doc_LICENCIA", "user_981002_doc_LICENCIA"
+        "user_981001_doc_LICENCIA", "user_981002_doc_LICENCIA",
+        "user_981001_doc_SEGURO"
     )
 
     @Before
@@ -80,10 +83,10 @@ class PhotoOwnerIsolationTest {
     }
 
     /** Temporal de cámara sintético, en la misma carpeta privada que usa la app. */
-    private fun cameraTemp(): File {
+    private fun cameraTemp(color: Int = android.graphics.Color.GRAY): File {
         val dir = File(context.cacheDir, "photos").apply { mkdirs() }
-        val file = File(dir, "tmp_test_${System.nanoTime()}.jpg")
-        val bitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        val file = File(dir, "tmp_${System.nanoTime()}.jpg")
+        val bitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
         FileOutputStream(file).use { assertTrue(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it)) }
         bitmap.recycle()
         return file
@@ -195,5 +198,114 @@ class PhotoOwnerIsolationTest {
         } finally {
             outside.delete()
         }
+    }
+
+    private fun sha(file: File?): String? = file?.takeIf { it.isFile }?.let {
+        java.security.MessageDigest.getInstance("SHA-256").digest(it.readBytes()).joinToString("") { b -> "%02x".format(b) }
+    }
+
+    @Test
+    fun staleSaveFromAToBToADoesNotOverwriteANewerPhoto() = runBlocking {
+        session.update { Session(user = userA) }
+        val ownerA1 = session.owner()!!
+        val oldTemp = cameraTemp(android.graphics.Color.RED)
+        val oldTicket = photoStore.newWriteTicket()
+        val started = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        val stale = launch(start = CoroutineStart.UNDISPATCHED) {
+            auth.setProfilePhotoWithSaver(oldTemp, ownerA1) { key, value, version ->
+                started.complete(Unit)
+                finish.await()
+                photoStore.save(key, value, version, oldTicket)
+            }
+        }
+        started.await()
+        session.update { Session(user = userB) }
+        session.update { Session(user = userA) }
+        // Nueva foto de la nueva sesión de A, guardada mientras la vieja sigue pendiente.
+        auth.setProfilePhoto(cameraTemp(android.graphics.Color.BLUE), session.owner()!!)
+        val newer = sha(photoStore.fileFor("profile_981001"))
+        assertTrue(newer != null)
+        finish.complete(Unit)
+        stale.join()
+        assertEquals(newer, sha(photoStore.fileFor("profile_981001")))
+        assertEquals(newer, sha(session.current.profilePhoto))
+        assertFalse(oldTemp.exists())
+        assertNull(photoStore.fileFor("profile_981002"))
+    }
+
+    @Test
+    fun logoutDuringPersistenceKeepsThePhotoOnlyForItsOwner() = runBlocking {
+        session.update { Session(user = userA) }
+        val ownerA = session.owner()!!
+        val temp = cameraTemp()
+        val started = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        val job = launch(start = CoroutineStart.UNDISPATCHED) {
+            auth.setProfilePhotoWithSaver(temp, ownerA) { key, value, version ->
+                started.complete(Unit)
+                finish.await()
+                photoStore.save(key, value, version)
+            }
+        }
+        started.await()
+        session.update { Session() }
+        finish.complete(Unit)
+        job.join()
+        assertNull(session.current.user)
+        assertNull(session.current.profilePhoto)
+        assertNull(photoStore.fileFor("profile_981002"))
+        assertFalse(temp.exists())
+    }
+
+    @Test
+    fun failedOrCancelledPersistenceDeletesTheTemp() = runBlocking {
+        session.update { Session(user = userA) }
+        val owner = session.owner()!!
+        val broken = File(File(context.cacheDir, "photos"), "tmp_${System.nanoTime()}.jpg").apply { writeText("no es una imagen") }
+        auth.setProfilePhoto(broken, owner)
+        assertFalse(broken.exists())
+        assertNull(photoStore.fileFor("profile_981001"))
+
+        val temp = cameraTemp()
+        val started = CompletableDeferred<Unit>()
+        val job = launch(start = CoroutineStart.UNDISPATCHED) {
+            auth.setProfilePhotoWithSaver(temp, owner) { _, _, _ ->
+                started.complete(Unit)
+                CompletableDeferred<Unit>().await()
+                null
+            }
+        }
+        started.await()
+        job.cancel()
+        job.join()
+        assertFalse(temp.exists())
+    }
+
+    @Test
+    fun staleDocumentDoesNotChangeTheNewSessionOfTheSameAccount() = runBlocking {
+        session.update { Session(user = userA) }
+        val ownerA1 = session.owner()!!
+        session.update { Session(user = userB) }
+        session.update { Session(user = userA) }
+        val temp = cameraTemp()
+        driverRepo.setDoc(DocKind.SEGURO, temp, ownerA1)
+        assertEquals(DocStatus.PENDING, session.current.documents[DocKind.SEGURO])
+        assertNull(photoStore.fileFor("user_981001_doc_SEGURO"))
+        assertFalse(temp.exists())
+    }
+
+    @Test
+    fun olderSaveNeverRecreatesADeletedPhoto() = runBlocking {
+        session.update { Session(user = userA) }
+        val ownerA = session.owner()!!
+        val oldTicket = photoStore.newWriteTicket()
+        photoStore.delete("profile_981001")
+        val temp = cameraTemp()
+        auth.setProfilePhotoWithSaver(temp, ownerA) { key, value, version ->
+            photoStore.save(key, value, version, oldTicket)
+        }
+        assertNull(photoStore.fileFor("profile_981001"))
+        assertFalse(temp.exists())
     }
 }

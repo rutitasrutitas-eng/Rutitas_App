@@ -321,21 +321,24 @@ fun PhotoBox(photo: Any?, label: String, icon: ImageVector, modifier: Modifier =
  */
 class PhotoActions(val take: () -> Unit, val pick: () -> Unit, val canTake: Boolean = true)
 
-/** Guarda la operación pendiente al recrear la Activity (solo tipos simples). */
-private val photoTrackerSaver = listSaver<PhotoRequestTracker, Any>(
+/** Guarda la operación pendiente al recrear la Activity; valida el temporal al restaurar. */
+private fun photoTrackerSaver(tempDir: File) = listSaver<PhotoRequestTracker, Any>(
     save = { it.snapshot() },
-    restore = { PhotoRequestTracker.restore(it) }
+    restore = { PhotoRequestTracker.restore(it, tempDir) }
 )
 
 /**
  * Tomar foto con la app de cámara del sistema o elegir una imagen con el selector de fotos.
  *
  * - Sin android.permission.CAMERA (mínimo privilegio): TakePicture usa la cámara del sistema.
- * - El temporal queda en cache/photos y se comparte solo por FileProvider.
- * - ANDROID-071.15: cada operación queda ligada a la sesión que la inició ([gate]).
- *   Si al volver la sesión ya no es la misma (otra cuenta, A -> B -> A o cerrar e
- *   iniciar sesión), el resultado se descarta, no se llama a [onPhoto] y se borra
- *   el temporal. Una sola operación a la vez en toda la app.
+ * - El temporal queda en cache/photos/tmp_<número>.jpg y se comparte solo por FileProvider.
+ * - ANDROID-071.15: cada operación queda ligada a la sesión que la inició ([gate]):
+ *   cuenta, generación e instancia de proceso. Si al volver ya no es la misma sesión,
+ *   el resultado se descarta, no se llama a [onPhoto] y se borra el temporal.
+ * - Una sola operación a la vez en toda la app. Un resultado sin operación pendiente o
+ *   de otro tipo no libera el candado ni toca la operación en curso.
+ * - Solo se borran temporales propios de cache/photos; la limpieza de huérfanos nunca
+ *   toca temporales recientes que podrían estar guardándose.
  * - [onPhoto] recibe un File (cámara) o un Uri (galería) y la sesión dueña, que debe
  *   llegar hasta el guardado.
  */
@@ -347,43 +350,43 @@ fun rememberPhotoActions(
     val context = LocalContext.current
     val current by rememberUpdatedState(onPhoto)
     val currentGate by rememberUpdatedState(gate)
-    val tracker = rememberSaveable(saver = photoTrackerSaver) { PhotoRequestTracker() }
-    val token = remember { Any() }
     val photosDir = remember { File(context.cacheDir, "photos") }
+    val tracker = rememberSaveable(saver = photoTrackerSaver(photosDir)) { PhotoRequestTracker() }
+    val token = remember { Any() }
     val hasCamera = remember {
         context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
     }
-    // Si la Activity se recreó con una operación pendiente, esta instancia retoma el candado.
-    SideEffect { if (tracker.pending != null) PhotoLaunchLock.tryAcquire(token) }
-    DisposableEffect(token) { onDispose { PhotoLaunchLock.release(token) } }
+    DisposableEffect(token) {
+        // Operación restaurada tras recrear la Activity: debe volver a ser la única dueña
+        // del candado; si no se puede verificar, se descarta de forma segura.
+        if (tracker.pending != null && !PhotoLaunchLock.tryAcquire(token)) {
+            PhotoTempFiles.deleteIfCameraTemp(tracker.abort(), photosDir)
+        }
+        onDispose { PhotoLaunchLock.release(token) }
+    }
 
     fun notify(message: String) = Toast.makeText(context, message, Toast.LENGTH_LONG).show()
 
     fun finish(kind: PhotoSourceKind, delivered: Boolean, nonEmpty: Boolean, uri: Uri?) {
         val decision = tracker.complete(kind, delivered, nonEmpty) { currentGate.isCurrent(it) }
-        PhotoLaunchLock.release(token)
+        // Solo la decisión que cerró la operación propia libera el candado.
+        if (decision.consumedPending) PhotoLaunchLock.release(token)
         when (decision) {
             is PhotoDecision.Deliver -> {
                 val photo: Any? = decision.tempPath?.let(::File) ?: uri
                 if (photo != null) current(photo, decision.owner)
             }
             is PhotoDecision.Discard -> {
-                decision.tempPath?.let { File(it).delete() }
-                when (decision.reason) {
-                    PhotoDecision.Reason.SESSION_CHANGED ->
-                        notify("La sesión cambió; esa foto no se guardó.")
-                    PhotoDecision.Reason.NO_PENDING ->
-                        // Sin el estado original no se puede verificar la sesión: se descarta
-                        // y se limpian los temporales si no hay otra operación en curso.
-                        if (PhotoLaunchLock.isFree()) PhotoTempCleanup.deleteStale(photosDir, System.currentTimeMillis(), 0L)
-                    else -> Unit
+                PhotoTempFiles.deleteIfCameraTemp(decision.tempPath, photosDir)
+                if (decision.reason == PhotoDecision.Reason.SESSION_CHANGED) {
+                    notify("La sesión cambió; esa foto no se guardó.")
                 }
             }
         }
     }
 
     val takeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        val path = tracker.pending?.tempPath
+        val path = tracker.pending?.takeIf { it.kind == PhotoSourceKind.CAMERA }?.tempPath
         val nonEmpty = path != null && File(path).length() > 0L
         finish(PhotoSourceKind.CAMERA, ok, nonEmpty, null)
     }
@@ -411,25 +414,18 @@ fun rememberPhotoActions(
             return
         }
         val owner = reserve() ?: return
-        PhotoTempCleanup.deleteStale(photosDir, System.currentTimeMillis(), PhotoTempCleanup.STALE_MILLIS)
-        val file = try {
-            photosDir.mkdirs()
-            File(photosDir, "tmp_${System.nanoTime()}.jpg")
-        } catch (_: SecurityException) {
-            null
-        }
-        if (file == null) {
-            PhotoLaunchLock.release(token)
-            notify("No se pudo preparar la foto. Usa «Elegir imagen».")
-            return
-        }
+        var file: File? = null
         try {
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-            tracker.begin(PhotoSourceKind.CAMERA, owner, file.absolutePath)
+            PhotoTempFiles.deleteStale(photosDir, System.currentTimeMillis())
+            photosDir.mkdirs()
+            val temp = File(photosDir, PhotoTempFiles.newName(System.nanoTime()))
+            file = temp
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", temp)
+            tracker.begin(PhotoSourceKind.CAMERA, owner, temp.absolutePath)
             takeLauncher.launch(uri)
         } catch (e: Exception) {
             tracker.abort()
-            file.delete()
+            PhotoTempFiles.deleteIfCameraTemp(file?.absolutePath, photosDir)
             PhotoLaunchLock.release(token)
             notify(
                 if (e is ActivityNotFoundException) "No hay una app de cámara disponible. Usa «Elegir imagen»."

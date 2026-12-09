@@ -64,26 +64,28 @@ class DriverRepository @Inject constructor(
 
     /**
      * Guarda la foto [key] de la sesión [owner]. Si la sesión ya no es la vigente,
-     * descarta el resultado y su temporal. Devuelve true si se guardó.
+     * o una operación más reciente ya guardó esa foto, se descarta junto con su
+     * temporal. Devuelve true si se guardó.
      */
     suspend fun setPhoto(key: String, source: Any, owner: SessionOwner): Boolean {
-        if (!session.isCurrent(owner)) {
-            photoStore.discardTemporary(source)
-            return false
+        val ticket = photoStore.newWriteTicket()
+        var file: File? = null
+        try {
+            if (!session.isCurrent(owner)) return false
+            val userId = owner.userId
+            val version = photoStore.accountPhotoVersion(userId)
+            val saved = withContext(Dispatchers.IO) {
+                photoStore.save(photoKey(userId, key), source, version, ticket)
+            } ?: return false
+            file = saved
+            if (session.isCurrent(owner)) {
+                _photos.update { it + ("$userId:$key" to saved) }
+            }
+            return true
+        } finally {
+            // Descartada, fallida o cancelada: el temporal de cámara no queda huérfano.
+            if (file == null) photoStore.discardTemporary(source)
         }
-        val userId = owner.userId
-        val version = photoStore.accountPhotoVersion(userId)
-        val file = withContext(Dispatchers.IO) {
-            photoStore.save(photoKey(userId, key), source, version)
-        }
-        if (file == null) {
-            photoStore.discardTemporary(source)
-            return false
-        }
-        if (session.isCurrent(owner)) {
-            _photos.update { it + ("$userId:$key" to file) }
-        }
-        return true
     }
 
     /** Recupera únicamente las fotos privadas del conductor actual. */

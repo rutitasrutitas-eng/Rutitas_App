@@ -84,4 +84,16 @@ class SessionManagerGenerationTest {
         threads.forEach(Thread::join)
         assertTrue(sm.isCurrent(owner))
     }
+    @Test
+    fun anOperationFromAPreviousProcessNeverMatches() {
+        val before = loggedIn(a)
+        val oldOwner = before.owner()!!
+        // Nuevo proceso: nueva instancia, misma cuenta y misma generación numérica.
+        val after = loggedIn(a)
+        val newOwner = after.owner()!!
+        assertEquals(oldOwner.userId, newOwner.userId)
+        assertEquals(oldOwner.generation, newOwner.generation)
+        assertFalse(after.isCurrent(oldOwner))
+        assertTrue(after.isCurrent(newOwner))
+    }
 }

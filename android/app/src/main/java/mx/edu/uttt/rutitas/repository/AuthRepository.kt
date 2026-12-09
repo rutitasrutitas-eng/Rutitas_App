@@ -118,8 +118,9 @@ class AuthRepository @Inject constructor(
 
     /** Guarda la foto de perfil de la sesión [owner]; si ya no es la vigente, la descarta. */
     suspend fun setProfilePhoto(source: Any, owner: SessionOwner) {
+        val ticket = photoStore.newWriteTicket()
         setProfilePhotoWithSaver(source, owner) { key, value, version ->
-            withContext(Dispatchers.IO) { photoStore.save(key, value, version) }
+            withContext(Dispatchers.IO) { photoStore.save(key, value, version, ticket) }
         }
     }
 
@@ -137,28 +138,27 @@ class AuthRepository @Inject constructor(
         owner: SessionOwner,
         saver: suspend (String, Any, Long) -> java.io.File?
     ) {
-        // Resultado tardío de otra sesión: no se guarda en ninguna cuenta.
-        if (!session.isCurrent(owner)) {
-            photoStore.discardTemporary(source)
-            return
-        }
-        // La cuenta sale del dueño de la operación, no de la sesión al momento de guardar.
-        val userId = owner.userId
-        val startedEpoch = photoDeletionEpoch(userId)
-        val version = photoStore.accountPhotoVersion(userId)
-        val photo = saver(photoKey(userId), source, version)
+        var photo: java.io.File? = null
+        try {
+            // Resultado tardío de otra sesión: no se guarda en ninguna cuenta.
+            if (!session.isCurrent(owner)) return
+            // La cuenta sale del dueño de la operación, no de la sesión al momento de guardar.
+            val userId = owner.userId
+            val startedEpoch = photoDeletionEpoch(userId)
+            val version = photoStore.accountPhotoVersion(userId)
+            val saved = saver(photoKey(userId), source, version) ?: return
+            photo = saved
 
-        if (photo == null) {
-            photoStore.discardTemporary(source)
-            return
-        }
+            if (photoDeletionEpoch(userId) != startedEpoch) {
+                // No borrar una foto que podria pertenecer a un guardado posterior.
+                return
+            }
 
-        if (photoDeletionEpoch(userId) != startedEpoch) {
-            // No borrar una foto que podria pertenecer a un guardado posterior.
-            return
+            session.updateIfCurrent(owner) { current -> current.copy(profilePhoto = saved) }
+        } finally {
+            // Descartada, fallida o cancelada: el temporal de cámara no queda huérfano.
+            if (photo == null) photoStore.discardTemporary(source)
         }
-
-        session.updateIfCurrent(owner) { current -> current.copy(profilePhoto = photo) }
     }
 
     fun removeProfilePhoto() {
