@@ -7,6 +7,7 @@
 -keep class mx.edu.uttt.rutitas.maps.MapsPlaceWire { *; }
 -keep class mx.edu.uttt.rutitas.maps.MapsSearchWire { *; }
 -keep class mx.edu.uttt.rutitas.maps.MapsDirectionsWire { *; }
+-keep class mx.edu.uttt.rutitas.profilephoto.ProfilePhotoWire { *; }
 -keep class mx.edu.uttt.rutitas.database.RouteEntity { *; }
 
 # Retrofit necesita los tipos genericos y las anotaciones en tiempo de ejecucion.
