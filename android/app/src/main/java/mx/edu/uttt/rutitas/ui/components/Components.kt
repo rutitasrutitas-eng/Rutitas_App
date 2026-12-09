@@ -10,6 +10,11 @@ import kotlinx.coroutines.delay
 import mx.edu.uttt.rutitas.model.RideRequest
 import mx.edu.uttt.rutitas.utils.TimeUtils
 import android.content.ActivityNotFoundException
+import android.net.Uri
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import mx.edu.uttt.rutitas.data.PhotoSessionGate
+import mx.edu.uttt.rutitas.data.SessionOwner
 import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -316,66 +321,139 @@ fun PhotoBox(photo: Any?, label: String, icon: ImageVector, modifier: Modifier =
  */
 class PhotoActions(val take: () -> Unit, val pick: () -> Unit, val canTake: Boolean = true)
 
+/** Guarda la operación pendiente al recrear la Activity (solo tipos simples). */
+private val photoTrackerSaver = listSaver<PhotoRequestTracker, Any>(
+    save = { it.snapshot() },
+    restore = { PhotoRequestTracker.restore(it) }
+)
+
 /**
  * Tomar foto con la app de cámara del sistema o elegir una imagen con el selector de fotos.
  *
- * No declara ni solicita android.permission.CAMERA (mínimo privilegio): la captura la hace la
- * app de cámara del sistema mediante TakePicture, que no requiere permiso si la app no lo declara.
- * El archivo temporal queda en la carpeta privada cache/photos y se comparte solo por FileProvider.
- * onPhoto recibe un File (cámara) o un Uri (galería). Cancelaciones y errores no entregan foto.
+ * - Sin android.permission.CAMERA (mínimo privilegio): TakePicture usa la cámara del sistema.
+ * - El temporal queda en cache/photos y se comparte solo por FileProvider.
+ * - ANDROID-071.15: cada operación queda ligada a la sesión que la inició ([gate]).
+ *   Si al volver la sesión ya no es la misma (otra cuenta, A -> B -> A o cerrar e
+ *   iniciar sesión), el resultado se descarta, no se llama a [onPhoto] y se borra
+ *   el temporal. Una sola operación a la vez en toda la app.
+ * - [onPhoto] recibe un File (cámara) o un Uri (galería) y la sesión dueña, que debe
+ *   llegar hasta el guardado.
  */
 @Composable
-fun rememberPhotoActions(onPhoto: (Any) -> Unit): PhotoActions {
+fun rememberPhotoActions(
+    gate: PhotoSessionGate,
+    onPhoto: (photo: Any, owner: SessionOwner) -> Unit
+): PhotoActions {
     val context = LocalContext.current
     val current by rememberUpdatedState(onPhoto)
-    var pending by remember { mutableStateOf<File?>(null) }
+    val currentGate by rememberUpdatedState(gate)
+    val tracker = rememberSaveable(saver = photoTrackerSaver) { PhotoRequestTracker() }
+    val token = remember { Any() }
+    val photosDir = remember { File(context.cacheDir, "photos") }
     val hasCamera = remember {
         context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
     }
+    // Si la Activity se recreó con una operación pendiente, esta instancia retoma el candado.
+    SideEffect { if (tracker.pending != null) PhotoLaunchLock.tryAcquire(token) }
+    DisposableEffect(token) { onDispose { PhotoLaunchLock.release(token) } }
+
     fun notify(message: String) = Toast.makeText(context, message, Toast.LENGTH_LONG).show()
 
+    fun finish(kind: PhotoSourceKind, delivered: Boolean, nonEmpty: Boolean, uri: Uri?) {
+        val decision = tracker.complete(kind, delivered, nonEmpty) { currentGate.isCurrent(it) }
+        PhotoLaunchLock.release(token)
+        when (decision) {
+            is PhotoDecision.Deliver -> {
+                val photo: Any? = decision.tempPath?.let(::File) ?: uri
+                if (photo != null) current(photo, decision.owner)
+            }
+            is PhotoDecision.Discard -> {
+                decision.tempPath?.let { File(it).delete() }
+                when (decision.reason) {
+                    PhotoDecision.Reason.SESSION_CHANGED ->
+                        notify("La sesión cambió; esa foto no se guardó.")
+                    PhotoDecision.Reason.NO_PENDING ->
+                        // Sin el estado original no se puede verificar la sesión: se descarta
+                        // y se limpian los temporales si no hay otra operación en curso.
+                        if (PhotoLaunchLock.isFree()) PhotoTempCleanup.deleteStale(photosDir, System.currentTimeMillis(), 0L)
+                    else -> Unit
+                }
+            }
+        }
+    }
+
     val takeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        val f = pending
-        pending = null
-        // Cancelación o fallo de la cámara: se borra el temporal y no se entrega nada.
-        if (ok && f != null && f.length() > 0L) current(f) else f?.delete()
+        val path = tracker.pending?.tempPath
+        val nonEmpty = path != null && File(path).length() > 0L
+        finish(PhotoSourceKind.CAMERA, ok, nonEmpty, null)
     }
     val pickLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) current(uri)
+        finish(PhotoSourceKind.PICKER, uri != null, true, uri)
     }
+
+    /** Reserva la única operación permitida; devuelve la sesión dueña o null. */
+    fun reserve(): SessionOwner? {
+        val owner = currentGate.owner()
+        if (owner == null) {
+            notify("Inicia sesión para agregar fotos.")
+            return null
+        }
+        if (tracker.pending != null || !PhotoLaunchLock.tryAcquire(token)) {
+            notify("Ya hay una foto en proceso. Termínala antes de iniciar otra.")
+            return null
+        }
+        return owner
+    }
+
     fun launchCamera() {
         if (!hasCamera) {
             notify("Este dispositivo no tiene cámara. Usa «Elegir imagen».")
             return
         }
+        val owner = reserve() ?: return
+        PhotoTempCleanup.deleteStale(photosDir, System.currentTimeMillis(), PhotoTempCleanup.STALE_MILLIS)
         val file = try {
-            val dir = File(context.cacheDir, "photos").apply { mkdirs() }
-            File(dir, "tmp_${System.nanoTime()}.jpg")
+            photosDir.mkdirs()
+            File(photosDir, "tmp_${System.nanoTime()}.jpg")
         } catch (_: SecurityException) {
             null
         }
         if (file == null) {
+            PhotoLaunchLock.release(token)
             notify("No se pudo preparar la foto. Usa «Elegir imagen».")
             return
         }
         try {
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-            pending = file
+            tracker.begin(PhotoSourceKind.CAMERA, owner, file.absolutePath)
             takeLauncher.launch(uri)
-        } catch (_: ActivityNotFoundException) {
-            pending = null
+        } catch (e: Exception) {
+            tracker.abort()
             file.delete()
-            notify("No hay una app de cámara disponible. Usa «Elegir imagen».")
-        } catch (_: IllegalArgumentException) {
-            pending = null
-            file.delete()
-            notify("No se pudo preparar la foto. Usa «Elegir imagen».")
+            PhotoLaunchLock.release(token)
+            notify(
+                if (e is ActivityNotFoundException) "No hay una app de cámara disponible. Usa «Elegir imagen»."
+                else "No se pudo abrir la cámara. Usa «Elegir imagen»."
+            )
         }
     }
-    return remember(hasCamera) {
+
+    fun launchPicker() {
+        val owner = reserve() ?: return
+        try {
+            tracker.begin(PhotoSourceKind.PICKER, owner, null)
+            pickLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        } catch (_: Exception) {
+            tracker.abort()
+            PhotoLaunchLock.release(token)
+            notify("No se pudo abrir el selector de fotos.")
+        }
+    }
+
+    return remember(hasCamera, tracker) {
         PhotoActions(
             take = { launchCamera() },
-            pick = { pickLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            pick = { launchPicker() },
             canTake = hasCamera
         )
     }

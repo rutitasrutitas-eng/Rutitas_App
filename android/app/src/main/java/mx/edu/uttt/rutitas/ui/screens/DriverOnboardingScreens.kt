@@ -152,7 +152,7 @@ fun DriverIdentityScreen(onBack: () -> Unit, onContinue: () -> Unit, vm: DriverO
     SecureScreen() // bloquea capturas de pantalla mientras se ve la credencial
     val photos by vm.photos.collectAsStateWithLifecycle()
     var consent by rememberSaveable { mutableStateOf(false) }
-    val actions = rememberPhotoActions { vm.setPhoto("identity", it) }
+    val actions = rememberPhotoActions(vm.photoGate) { photo, owner -> vm.setPhoto("identity", photo, owner) }
     Scaffold(topBar = { RutitasTopBar("Verifica tu identidad", onBack) }, containerColor = MaterialTheme.colorScheme.background) { pad ->
         Column(
             Modifier.padding(pad).padding(horizontal = 20.dp).verticalScroll(rememberScrollState()),
@@ -168,7 +168,8 @@ fun DriverIdentityScreen(onBack: () -> Unit, onContinue: () -> Unit, vm: DriverO
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "• Se guarda solo en tu teléfono, en almacenamiento privado de Rutitas (no aparece en la galería).\n" +
+                    "• Rutitas guarda su copia solo en tu teléfono, en almacenamiento privado (no en la galería).\n" +
+                    "• Algunas apps de cámara guardan otra copia en tu galería; si pasa, puedes borrarla desde ahí.\n" +
                         "• Quitamos los datos ocultos de la imagen: ubicación GPS y modelo del teléfono.\n" +
                         "• Esta pantalla bloquea capturas y grabaciones de pantalla.\n" +
                         "• Solo se usa para verificar tu identidad. Puedes borrarla cuando quieras y se elimina al borrar tu cuenta.",
@@ -214,7 +215,7 @@ fun DriverVehicleScreen(onBack: () -> Unit, onContinue: () -> Unit, vm: DriverOn
     var plates by rememberSaveable { mutableStateOf(v.plates) }
     var seats by rememberSaveable { mutableIntStateOf(v.seats) }
     var tried by remember { mutableStateOf(false) }
-    val actions = rememberPhotoActions { vm.setPhoto("vehicle", it) }
+    val actions = rememberPhotoActions(vm.photoGate) { photo, owner -> vm.setPhoto("vehicle", photo, owner) }
 
     val yearNum = year.toIntOrNull()
     fun req(s: String) = if (tried && s.isBlank()) "Obligatorio" else null
@@ -276,7 +277,7 @@ fun DriverDocumentsScreen(onBack: () -> Unit, onContinue: () -> Unit, vm: Driver
             Text("Sube una foto de cada documento. Se guardan en almacenamiento privado, sin datos de ubicación, y no se pueden capturar con pantallazo.", color = RColors.Muted)
             DocKind.entries.forEach { kind ->
                 val status = session.documents[kind] ?: DocStatus.PENDING
-                val actions = rememberPhotoActions { vm.setDoc(kind, it) }
+                val actions = rememberPhotoActions(vm.photoGate) { photo, owner -> vm.setDoc(kind, photo, owner) }
                 InfoCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.Description, null, tint = RColors.Blue)

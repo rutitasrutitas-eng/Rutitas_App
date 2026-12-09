@@ -83,6 +83,20 @@ class PrivatePhotoStore @Inject constructor(@ApplicationContext private val cont
         }
     }
 
+    /**
+     * Borra un temporal de cámara (cache/photos) que no se va a guardar.
+     * No toca archivos fuera de esa carpeta ni Uri del selector de fotos.
+     */
+    fun discardTemporary(source: Any) {
+        if (source !is File) return
+        try {
+            val tempDir = File(context.cacheDir, "photos").canonicalFile
+            if (source.canonicalFile.parentFile == tempDir) source.delete()
+        } catch (_: java.io.IOException) {
+            // Sin ruta verificable no se borra nada.
+        }
+    }
+
     fun accountPhotoVersion(userId: Long): Long = synchronized(diskLock) {
         readGuard(userId).version
     }

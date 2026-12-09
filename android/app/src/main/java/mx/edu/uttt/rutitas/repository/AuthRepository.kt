@@ -1,5 +1,7 @@
 package mx.edu.uttt.rutitas.repository
 
+import mx.edu.uttt.rutitas.data.SessionOwner
+
 import android.content.Context
 import androidx.room.withTransaction
 import mx.edu.uttt.rutitas.database.AppDatabase
@@ -114,29 +116,49 @@ class AuthRepository @Inject constructor(
         }
     }
 
-    suspend fun setProfilePhoto(source: Any) {
-        setProfilePhotoWithSaver(source) { key, value, version ->
+    /** Guarda la foto de perfil de la sesión [owner]; si ya no es la vigente, la descarta. */
+    suspend fun setProfilePhoto(source: Any, owner: SessionOwner) {
+        setProfilePhotoWithSaver(source, owner) { key, value, version ->
             withContext(Dispatchers.IO) { photoStore.save(key, value, version) }
         }
     }
 
+    /** Compatibilidad con las pruebas de DARA-072: usa la sesión vigente al llamar. */
     internal suspend fun setProfilePhotoWithSaver(
         source: Any,
         saver: suspend (String, Any, Long) -> java.io.File?
     ) {
-        val userId = session.current.user?.id ?: return
+        val owner = session.owner() ?: return
+        setProfilePhotoWithSaver(source, owner, saver)
+    }
+
+    internal suspend fun setProfilePhotoWithSaver(
+        source: Any,
+        owner: SessionOwner,
+        saver: suspend (String, Any, Long) -> java.io.File?
+    ) {
+        // Resultado tardío de otra sesión: no se guarda en ninguna cuenta.
+        if (!session.isCurrent(owner)) {
+            photoStore.discardTemporary(source)
+            return
+        }
+        // La cuenta sale del dueño de la operación, no de la sesión al momento de guardar.
+        val userId = owner.userId
         val startedEpoch = photoDeletionEpoch(userId)
         val version = photoStore.accountPhotoVersion(userId)
         val photo = saver(photoKey(userId), source, version)
 
-        if (photo != null && photoDeletionEpoch(userId) != startedEpoch) {
+        if (photo == null) {
+            photoStore.discardTemporary(source)
+            return
+        }
+
+        if (photoDeletionEpoch(userId) != startedEpoch) {
             // No borrar una foto que podria pertenecer a un guardado posterior.
             return
         }
 
-        if (photo != null) session.update { current ->
-            if (current.user?.id == userId) current.copy(profilePhoto = photo) else current
-        }
+        session.updateIfCurrent(owner) { current -> current.copy(profilePhoto = photo) }
     }
 
     fun removeProfilePhoto() {

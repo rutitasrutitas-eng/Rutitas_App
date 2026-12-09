@@ -1,5 +1,7 @@
 package mx.edu.uttt.rutitas.repository
 
+import mx.edu.uttt.rutitas.data.SessionOwner
+
 import androidx.room.withTransaction
 import mx.edu.uttt.rutitas.database.AppDatabase
 import kotlinx.coroutines.Dispatchers
@@ -60,15 +62,28 @@ class DriverRepository @Inject constructor(
 
     private fun photoKey(userId: Long, kind: String) = "user_${userId}_${kind}"
 
-    suspend fun setPhoto(key: String, source: Any) {
-        val userId = session.current.user?.id ?: return
+    /**
+     * Guarda la foto [key] de la sesión [owner]. Si la sesión ya no es la vigente,
+     * descarta el resultado y su temporal. Devuelve true si se guardó.
+     */
+    suspend fun setPhoto(key: String, source: Any, owner: SessionOwner): Boolean {
+        if (!session.isCurrent(owner)) {
+            photoStore.discardTemporary(source)
+            return false
+        }
+        val userId = owner.userId
         val version = photoStore.accountPhotoVersion(userId)
         val file = withContext(Dispatchers.IO) {
             photoStore.save(photoKey(userId, key), source, version)
         }
-        if (file != null && session.current.user?.id == userId) {
+        if (file == null) {
+            photoStore.discardTemporary(source)
+            return false
+        }
+        if (session.isCurrent(owner)) {
             _photos.update { it + ("$userId:$key" to file) }
         }
+        return true
     }
 
     /** Recupera únicamente las fotos privadas del conductor actual. */
@@ -111,15 +126,16 @@ class DriverRepository @Inject constructor(
 
     fun saveVehicle(v: Vehicle) { session.update { it.copy(vehicle = v) }; persistDriver() }
 
-    suspend fun setDoc(kind: DocKind, photo: Any?) {
-        val userId = session.current.user?.id ?: return
-        if (photo != null) setPhoto("doc_${kind.name}", photo)
-        if (session.current.user?.id != userId) return
-        session.update { s ->
-            if (s.user?.id == userId)
-                s.copy(documents = s.documents + (kind to DocStatus.COMPLETED)) else s
+    suspend fun setDoc(kind: DocKind, photo: Any?, owner: SessionOwner) {
+        if (!session.isCurrent(owner)) {
+            photo?.let(photoStore::discardTemporary)
+            return
         }
-        if (session.current.user?.id == userId) persistDriver()
+        if (photo != null && !setPhoto("doc_${kind.name}", photo, owner)) return
+        val updated = session.updateIfCurrent(owner) { s ->
+            s.copy(documents = s.documents + (kind to DocStatus.COMPLETED))
+        }
+        if (updated) persistDriver()
     }
 
     fun completeAllDocs() { session.update { s -> s.copy(documents = DocKind.entries.associateWith { DocStatus.COMPLETED }) }; persistDriver() }
