@@ -7,6 +7,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
     id("com.google.dagger.hilt.android")
+    id("org.cyclonedx.bom")
 }
 
 val localProps = Properties().apply {
@@ -387,4 +388,14 @@ tasks.matching {
         it.name == "signReleaseBundle"
 }.configureEach {
     dependsOn(verifyConnectedRelease)
+}
+
+// SBOM CycloneDX del AAB de Release (ANDROID-071.17): solo las dependencias que viajan
+// dentro de la app de Release; las de pruebas quedan fuera.
+tasks.named<org.cyclonedx.gradle.CyclonedxDirectTask>("cyclonedxDirectBom") {
+    includeConfigs = listOf("releaseRuntimeClasspath")
+    skipConfigs = listOf("(?i).*test.*")
+    projectType = org.cyclonedx.model.Component.Type.APPLICATION
+    jsonOutput = layout.buildDirectory.file("reports/sbom/rutitas-release-bom.json")
+    xmlOutput.convention(null as org.gradle.api.file.RegularFile?)
 }

@@ -75,11 +75,22 @@ jobs:
           ./gradlew --no-daemon lintRelease testDebugUnitTest bundleRelease
           test -s app/build/outputs/bundle/release/app-release.aab
           echo 'AAB generado y firmado con upload key. NO se subió a Google Play.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Generar SBOM CycloneDX del AAB
+        env:
+          RUTITAS_BACKEND_URL: ${{ vars.RUTITAS_BACKEND_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon :app:cyclonedxDirectBom
+          test -s app/build/reports/sbom/rutitas-release-bom.json
+          echo 'SBOM CycloneDX generado con las dependencias de ejecucion de Release.' >> "$GITHUB_STEP_SUMMARY"
       - name: Entregar AAB
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: rutitas-aab-firmado-revision
-          path: android/app/build/outputs/bundle/release/*.aab
+          path: |
+            android/app/build/outputs/bundle/release/*.aab
+            android/app/build/reports/sbom/rutitas-release-bom.json
           if-no-files-found: error
           retention-days: 7
       - name: Eliminar llave temporal
