@@ -69,7 +69,8 @@ private fun BenefitRow(icon: ImageVector, title: String, text: String) {
 private data class PermSpec(val title: String, val why: String, val icon: ImageVector, val perms: List<String>)
 
 private fun specs() = listOf(
-    PermSpec("Cámara", "Para tomar la foto de tu credencial y de tu vehículo.", Icons.Filled.CameraAlt, listOf(Manifest.permission.CAMERA)),
+    // La cámara del sistema toma las fotos de credencial y vehículo sin permiso de la app (mínimo privilegio).
+    PermSpec("Cámara", "Tomamos las fotos con la cámara del sistema; no requiere permiso.", Icons.Filled.CameraAlt, emptyList()),
     // El selector de fotos de Android funciona sin permisos de galería.
     PermSpec("Fotos", "Selecciona imágenes con el selector privado del sistema; no requiere permiso.", Icons.Filled.PhotoLibrary, emptyList()),
     PermSpec(

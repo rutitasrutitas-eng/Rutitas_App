@@ -1,6 +1,5 @@
 package mx.edu.uttt.rutitas.ui.components
 
-import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -10,6 +9,7 @@ import java.io.File
 import kotlinx.coroutines.delay
 import mx.edu.uttt.rutitas.model.RideRequest
 import mx.edu.uttt.rutitas.utils.TimeUtils
+import android.content.ActivityNotFoundException
 import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -39,7 +39,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import mx.edu.uttt.rutitas.model.Route
 import mx.edu.uttt.rutitas.model.RouteStatus
@@ -311,43 +310,73 @@ fun PhotoBox(photo: Any?, label: String, icon: ImageVector, modifier: Modifier =
     }
 }
 
-class PhotoActions(val take: () -> Unit, val pick: () -> Unit)
+/**
+ * Acciones de foto. [canTake] es falso cuando el dispositivo no tiene cámara;
+ * la galería ([pick]) siempre está disponible.
+ */
+class PhotoActions(val take: () -> Unit, val pick: () -> Unit, val canTake: Boolean = true)
 
 /**
- * Tomar foto a resolución completa (pide permiso de cámara; el archivo temporal queda en una carpeta
- * privada de la app) o elegir de la galería. onPhoto recibe un File (cámara) o un Uri (galería).
+ * Tomar foto con la app de cámara del sistema o elegir una imagen con el selector de fotos.
+ *
+ * No declara ni solicita android.permission.CAMERA (mínimo privilegio): la captura la hace la
+ * app de cámara del sistema mediante TakePicture, que no requiere permiso si la app no lo declara.
+ * El archivo temporal queda en la carpeta privada cache/photos y se comparte solo por FileProvider.
+ * onPhoto recibe un File (cámara) o un Uri (galería). Cancelaciones y errores no entregan foto.
  */
 @Composable
 fun rememberPhotoActions(onPhoto: (Any) -> Unit): PhotoActions {
     val context = LocalContext.current
     val current by rememberUpdatedState(onPhoto)
     var pending by remember { mutableStateOf<File?>(null) }
+    val hasCamera = remember {
+        context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
+    }
+    fun notify(message: String) = Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+
     val takeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val f = pending
         pending = null
-        if (ok && f != null) current(f) else f?.delete()
+        // Cancelación o fallo de la cámara: se borra el temporal y no se entrega nada.
+        if (ok && f != null && f.length() > 0L) current(f) else f?.delete()
     }
     val pickLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) current(uri)
     }
     fun launchCamera() {
-        val dir = File(context.cacheDir, "photos").apply { mkdirs() }
-        val file = File(dir, "tmp_${System.nanoTime()}.jpg")
-        pending = file
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        takeLauncher.launch(uri)
+        if (!hasCamera) {
+            notify("Este dispositivo no tiene cámara. Usa «Elegir imagen».")
+            return
+        }
+        val file = try {
+            val dir = File(context.cacheDir, "photos").apply { mkdirs() }
+            File(dir, "tmp_${System.nanoTime()}.jpg")
+        } catch (_: SecurityException) {
+            null
+        }
+        if (file == null) {
+            notify("No se pudo preparar la foto. Usa «Elegir imagen».")
+            return
+        }
+        try {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            pending = file
+            takeLauncher.launch(uri)
+        } catch (_: ActivityNotFoundException) {
+            pending = null
+            file.delete()
+            notify("No hay una app de cámara disponible. Usa «Elegir imagen».")
+        } catch (_: IllegalArgumentException) {
+            pending = null
+            file.delete()
+            notify("No se pudo preparar la foto. Usa «Elegir imagen».")
+        }
     }
-    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) launchCamera()
-        else Toast.makeText(context, "Permiso de cámara rechazado. Usa «Elegir imagen».", Toast.LENGTH_LONG).show()
-    }
-    return remember {
+    return remember(hasCamera) {
         PhotoActions(
-            take = {
-                val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-                if (granted) launchCamera() else permLauncher.launch(Manifest.permission.CAMERA)
-            },
-            pick = { pickLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+            take = { launchCamera() },
+            pick = { pickLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            canTake = hasCamera
         )
     }
 }
