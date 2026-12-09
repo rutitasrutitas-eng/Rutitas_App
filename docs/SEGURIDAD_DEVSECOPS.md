@@ -2,18 +2,18 @@
 
 Este documento responde las preguntas 1 y 2 de la auditoría.
 
-- **Medido en:** rama `feature/android-071-integracion-dara`, commit `fc46b51`, el 9 de diciembre de 2026.
-- **Resultado:** Android tiene **15 de 21 controles en PASS (71 %)**. En el commit `13ece73` tenía 12 de 21 (57 %) y en `bc63397`, 5 de 21 (24 %).
+- **Medido en:** rama `feature/android-071-integracion-dara`, commit `0c4a260`, el 9 de diciembre de 2026.
+- **Resultado:** Android tiene **16 de 21 controles en PASS (76 %)**. En el commit `fc46b51` tenía 15 de 21 (71 %), en `13ece73` tenía 12 de 21 (57 %) y en `bc63397`, 5 de 21 (24 %).
 - **OWASP:** Android cumple de forma **parcial** OWASP Mobile Top 10 (2024): 4 riesgos cubiertos, 5 parciales y 1 sin evaluar a fondo (M10).
 - **Criterio:** solo cuenta como PASS lo que tiene evidencia en el repositorio o lo que Infraestructura y Seguridad acreditó. Las pruebas simuladas no cuentan como PASS para controles que requieren el proveedor real.
 
 ## 1. Porcentaje de seguridad
 
 ```
-Seguridad = controles en PASS / controles aplicables x 100 = 15 / 21 x 100 = 71 %
+Seguridad = controles en PASS / controles aplicables x 100 = 16 / 21 x 100 = 76 %
 ```
 
-| # | Control | bc63397 | fc46b51 | Evidencia |
+| # | Control | bc63397 | 0c4a260 | Evidencia |
 | --- | --- | --- | --- | --- |
 | 1 | Escaneo de secretos en el historial | FAIL | PASS | `.github/workflows/ci.yml` (Gitleaks v8.30.0 fijado por digest); falso positivo CANDIDATE_KEY_SHA dictaminado FAVORABLE |
 | 2 | SAST | FAIL | PASS | `ci.yml`, trabajo `sast-codeql` (CodeQL `security-extended`, java-kotlin) |
@@ -28,9 +28,9 @@ Seguridad = controles en PASS / controles aplicables x 100 = 15 / 21 x 100 = 71 
 | 11 | Funciones de laboratorio apagadas en Release | PASS | PASS | `LabFeatureIsolationTest`, `SyntheticRegistrationIsolationTest` |
 | 12 | Respeto de límites del servidor (Retry-After) | FAIL | PASS | `maps/MapsRetryAfter.kt`; repositorios de Maps, foto y moderación |
 | 13 | Acciones de CD fijadas por SHA | FAIL | PASS | `package-release.yml` y `play-internal.yml` (commit `73f7d90`) |
-| 14 | SBOM del artefacto | FAIL | FAIL | No existe |
+| 14 | SBOM del artefacto | FAIL | PASS | Plugin CycloneDX 3.6.1, tarea `cyclonedxDirectBom` sobre `releaseRuntimeClasspath`; CycloneDX 1.6 con 140 componentes; se adjunta al artefacto en `package-release.yml` (commit `a27c7fe`) |
 | 15 | Mínimo privilegio en permisos | FAIL | PASS | CAMERA retirado (`fb9f7c5`); manifiestos finales de 5 APK y Release verificados con aapt2; `ManifestLeastPrivilegeTest` |
-| 16 | Pinning de certificado | FAIL | FAIL | No existe |
+| 16 | Pinning de certificado | FAIL | FAIL | Seguridad entregó pines SPKI candidatos (CA intermedia y hoja); implementación no autorizada hasta validar una CA de respaldo independiente y la estrategia de rotación |
 | 17 | Integridad del dispositivo y la app (Play Integrity) | FAIL | FAIL | No existe |
 | 18 | Moderación de imágenes con proveedor real | FAIL | FAIL | Cliente listo (`profilephoto/`), proveedor pendiente |
 | 19 | Moderación de texto con proveedor real | FAIL | FAIL | Cliente listo (`moderation/`), proveedor pendiente |
@@ -46,7 +46,7 @@ Controles de base que también se verificaron, pero no entran en el conteo porqu
 | Riesgo | Estado | Controles y evidencia | Falta |
 | --- | --- | --- | --- |
 | M1 Uso indebido de credenciales | Cumple | Sin secretos en el código (Gitleaks en CI); la firma se lee de variables de entorno y no está en el repositorio; Android solo usa el JWT de la sesión, sin claves de Azure | — |
-| M2 Cadena de suministro insegura | Parcial | CodeQL, `dependency-review`, `dependency-submission`, acciones de CI y CD fijadas por SHA, Gitleaks | SBOM; fijar `labint05-check.yml` |
+| M2 Cadena de suministro insegura | Parcial | CodeQL, `dependency-review`, `dependency-submission`, acciones de CI y CD fijadas por SHA, Gitleaks | Pinning de certificado y Play Integrity (SBOM y `labint05-check.yml` fijado resueltos en `a27c7fe`) |
 | M3 Autenticación y autorización inseguras | Cumple | JWT por sesión, interceptor que rechaza solicitudes de otra sesión, logout con revocación, propietario resuelto por el servidor | — |
 | M4 Validación insuficiente de entradas y salidas | Parcial | Validación estricta de respuestas (Maps, foto y moderación); límites de tamaño y formato de imagen; texto de 1 a 2000 caracteres | Moderación real de texto e imagen |
 | M5 Comunicación insegura | Parcial | Solo HTTPS (`usesCleartextTraffic="false"`, validación HTTPS en Release y en `labAzureReads`) | Pinning de certificado |
@@ -64,7 +64,7 @@ Varias categorías se controlan sobre todo en el Backend. La tabla indica solo l
 | --- | --- |
 | A01 Control de acceso roto | El propietario no se envía; lo resuelve el servidor desde el JWT. Respuestas de otra sesión se descartan. |
 | A02 Configuración incorrecta | Variantes de laboratorio aisladas; Release solo HTTPS. |
-| A03 Fallas de la cadena de suministro | CodeQL, revisión de dependencias y acciones fijadas por SHA en CI. Falta CD y SBOM. |
+| A03 Fallas de la cadena de suministro | CodeQL, revisión de dependencias y acciones fijadas por SHA en CI y CD, y SBOM CycloneDX del artefacto Release. |
 | A04 Fallas criptográficas | AndroidKeyStore con AES/GCM. |
 | A05 Inyección | Retrofit con parámetros tipados; no se arma SQL ni HTML con datos del servidor. |
 | A06 Diseño inseguro | Especificaciones SDD y revisión de Seguridad (`specs/`, `constitution.md`). |

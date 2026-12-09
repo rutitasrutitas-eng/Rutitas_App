@@ -55,6 +55,7 @@ Rutitas guarda su copia en almacenamiento privado. Una app de cámara externa pu
 | Unitarias | 294 casos únicos, ejecutados en 5 variantes (1346 ejecuciones con solapamiento), 0 fallas |
 | Instrumentadas | 151/151 en Android 17, incluidas 13 de aislamiento de fotos por sesión |
 | Lint Debug y Release | Sin errores |
+| Pruebas de pantallas Compose (`0c4a260`, `EndpointScreensUiTest`) | 15/15 en Android 17, corrida separada: Mis reservaciones y tarjeta de foto de perfil con ViewModels reales contra MockWebServer local (datos, vacío, paginación, 401, 404, 429, 500, 503, sin conexión y variante deshabilitada) |
 | Gitleaks v8.30.0 (imagen fijada por digest) | Sin hallazgos en los commits `fb9f7c5`, `74dda46` y `fc46b51` |
 
 Las ejecuciones se cuentan por variante; los casos únicos son la medida correcta del tamaño de la suite.
@@ -62,4 +63,5 @@ Las ejecuciones se cuentan por variante; los casos únicos son la medida correct
 ## 4. Limitaciones
 
 - La corrida conectada cubre solo lecturas autorizadas; las escrituras siguen bloqueadas.
+- Sin conexión, Mis reservaciones muestra el mensaje técnico de la librería de red en lugar de un texto fijo; se reportó a la responsable de la pantalla y la prueba no lo marca como falla.
 - No hay prueba de UI automatizada del cambio de cuenta con la cámara abierta; se cubre con pruebas de la lógica de decisión y de repositorio con fotos reales.
