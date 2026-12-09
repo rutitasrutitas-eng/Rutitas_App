@@ -199,7 +199,8 @@ android {
             )
         }
         release {
-            isMinifyEnabled = false
+            // R8 reduce y ofusca el codigo; las reglas protegen los modelos que lee Gson.
+            isMinifyEnabled = true
             isDebuggable = false
             buildConfigField("boolean", "DEMO_MODE", "false")
             buildConfigField("boolean", "ENABLE_MAPS_MOCK", "false")
