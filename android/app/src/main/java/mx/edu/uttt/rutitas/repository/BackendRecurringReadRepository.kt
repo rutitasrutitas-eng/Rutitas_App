@@ -1,6 +1,7 @@
 package mx.edu.uttt.rutitas.repository
 
 import com.google.gson.Gson
+import com.google.gson.JsonParseException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import mx.edu.uttt.rutitas.BuildConfig
@@ -10,6 +11,9 @@ import mx.edu.uttt.rutitas.data.SecureTokenStore
 import mx.edu.uttt.rutitas.network.BackendPublishedRoutePageReadDto
 import mx.edu.uttt.rutitas.network.BackendPublishedRouteReadDto
 import mx.edu.uttt.rutitas.network.BackendRecurringApiService
+import mx.edu.uttt.rutitas.network.BackendHttpStatusException
+import mx.edu.uttt.rutitas.network.ensureArgument
+import mx.edu.uttt.rutitas.network.ensureState
 import mx.edu.uttt.rutitas.network.BackendBookingPageReadDto
 import mx.edu.uttt.rutitas.network.BackendDriverBookingPageReadDto
 import mx.edu.uttt.rutitas.network.BackendTripInstanceReadDto
@@ -50,18 +54,18 @@ class BackendRecurringReadRepository @Inject constructor(
         session.bind(tokenStore.read(), expectedSessionRevision)
 
     private fun requireTestingAccess(binding: BackendSessionBinding) {
-        check(BuildConfig.DEBUG) {
+        ensureState(BuildConfig.DEBUG) {
             "Las consultas recurrentes solo se admiten en builds de depuracion."
         }
 
-        check(session.isCurrent(binding) && binding.matchesToken(tokenStore.read())) {
+        ensureState(session.isCurrent(binding) && binding.matchesToken(tokenStore.read())) {
             "Se requiere una sesion Backend vigente."
         }
 
-        check(readAccess.isEnabled()) {
+        ensureState(readAccess.isEnabled()) {
             "El servicio recurrente aun no esta disponible para Android Testing."
         }
-        check(session.isCurrent(binding) && binding.matchesToken(tokenStore.read())) {
+        ensureState(session.isCurrent(binding) && binding.matchesToken(tokenStore.read())) {
             "La sesion cambio antes de iniciar la consulta."
         }
     }
@@ -73,7 +77,7 @@ class BackendRecurringReadRepository @Inject constructor(
         pageSize: Int = 20
     ): BackendPublishedRoutePageReadDto =
         mutex.withLock {
-            require(scope == "visible" || scope == "mine") { "Alcance de consulta invalido." }
+            ensureArgument(scope == "visible" || scope == "mine") { "Alcance de consulta invalido." }
             requireValidPage(page, pageSize)
             val binding = currentBinding(expectedSessionRevision)
             requireTestingAccess(binding)
@@ -99,7 +103,7 @@ class BackendRecurringReadRepository @Inject constructor(
         page: Int = 1,
         pageSize: Int = 20
     ): BackendTripPageReadDto = mutex.withLock {
-        require(publicationId.matches(Regex("[A-Za-z0-9_-]{1,64}"))) {
+        ensureArgument(publicationId.matches(Regex("[A-Za-z0-9_-]{1,64}"))) {
             "Identificador de publicacion invalido."
         }
         val fromDate = runCatching { LocalDate.parse(from) }.getOrElse {
@@ -109,7 +113,7 @@ class BackendRecurringReadRepository @Inject constructor(
             throw IllegalArgumentException("Fecha final invalida.", it)
         }
         val days = ChronoUnit.DAYS.between(fromDate, toDate)
-        require(days in 0..MAX_DATE_RANGE_DAYS) {
+        ensureArgument(days in 0..MAX_DATE_RANGE_DAYS) {
             "El rango de consulta debe abarcar como maximo 30 dias."
         }
         requireValidPage(page, pageSize)
@@ -136,7 +140,7 @@ class BackendRecurringReadRepository @Inject constructor(
         tripId: String,
         expectedSessionRevision: Long? = null
     ): BackendTripInstanceReadDto = mutex.withLock {
-        require(tripId.matches(Regex("[A-Za-z0-9_-]{1,64}"))) {
+        ensureArgument(tripId.matches(Regex("[A-Za-z0-9_-]{1,64}"))) {
             "Identificador de viaje invalido."
         }
 
@@ -155,7 +159,7 @@ class BackendRecurringReadRepository @Inject constructor(
 
         requireTestingAccess(binding)
 
-        check(trip.tripInstanceId == tripId) {
+        ensureState(trip.tripInstanceId == tripId) {
             "El Backend devolvio un viaje diferente al solicitado."
         }
 
@@ -176,7 +180,7 @@ class BackendRecurringReadRepository @Inject constructor(
             binding = binding
         ), "detalle de publicacion", BackendPublishedRouteReadDto::class.java)
         requireTestingAccess(binding)
-        check(result.publishedRouteId == publicationId) {
+        ensureState(result.publishedRouteId == publicationId) {
             "El Backend devolvio una publicacion diferente a la solicitada."
         }
         result
@@ -226,14 +230,14 @@ class BackendRecurringReadRepository @Inject constructor(
     }
 
     private fun requireValidId(id: String, name: String) {
-        require(id.matches(Regex("[A-Za-z0-9_-]{1,64}"))) {
+        ensureArgument(id.matches(Regex("[A-Za-z0-9_-]{1,64}"))) {
             "Identificador de $name invalido."
         }
     }
 
     private fun requireValidPage(page: Int, pageSize: Int) {
-        require(page >= 1) { "La pagina debe ser mayor o igual a 1." }
-        require(pageSize in 1..100) { "El tamano de pagina debe estar entre 1 y 100." }
+        ensureArgument(page >= 1) { "La pagina debe ser mayor o igual a 1." }
+        ensureArgument(pageSize in 1..100) { "El tamano de pagina debe estar entre 1 y 100." }
     }
 
     private fun <T : Any> parseBoundedResponse(
@@ -241,15 +245,19 @@ class BackendRecurringReadRepository @Inject constructor(
         operation: String,
         type: Class<T>
     ): T {
-        check(response.isSuccessful) {
+        if (!response.isSuccessful) {
             response.errorBody()?.close()
-            "No se pudo completar $operation (HTTP ${response.code()})."
+            throw BackendHttpStatusException(
+                statusCode = response.code(),
+                operation = operation,
+                retryAfterSeconds = response.headers()["Retry-After"]?.trim()?.toLongOrNull()?.takeIf { it >= 0 }
+            )
         }
-        val body = requireNotNull(response.body()) { "Respuesta vacia en $operation." }
+        val body = response.body() ?: throw JsonParseException("Respuesta vacia en $operation.")
         body.use {
             val source = it.source()
             source.request(MAX_RESPONSE_BYTES + 1L)
-            check(source.buffer.size <= MAX_RESPONSE_BYTES) {
+            ensureState(source.buffer.size <= MAX_RESPONSE_BYTES) {
                 "Respuesta demasiado grande para $operation."
             }
             val bytes = source.buffer.readByteArray()
@@ -258,9 +266,8 @@ class BackendRecurringReadRepository @Inject constructor(
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
                 .decode(ByteBuffer.wrap(bytes))
                 .toString()
-            return requireNotNull(gson.fromJson(text, type)) {
-                "Respuesta vacia en $operation."
-            }
+            return gson.fromJson(text, type)
+                ?: throw JsonParseException("Respuesta vacia en $operation.")
         }
     }
 }

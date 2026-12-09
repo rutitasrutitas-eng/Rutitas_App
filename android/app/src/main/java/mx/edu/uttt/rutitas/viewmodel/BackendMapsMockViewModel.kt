@@ -93,7 +93,7 @@ class BackendMapsMockViewModel @Inject constructor(
             } catch (e: IOException) {
                 _ui.value = BackendMapsMockUiState(
                     operation = operation,
-                    error = "No se pudo conectar con Backend Testing."
+                    error = mx.edu.uttt.rutitas.network.BackendErrorHandler.from(e).message
                 )
 
             } catch (e: Exception) {

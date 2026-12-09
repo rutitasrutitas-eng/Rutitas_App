@@ -1,6 +1,7 @@
 package mx.edu.uttt.rutitas.viewmodel
 
 import androidx.lifecycle.ViewModel
+import mx.edu.uttt.rutitas.network.BackendErrorHandler
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -110,8 +111,7 @@ class BackendRecurringTripsViewModel @Inject constructor(
                     mutableState.update {
                         it.copy(
                             loading = false,
-                            errorMessage = error.message
-                                ?: "No fue posible consultar las publicaciones."
+                            errorMessage = BackendErrorHandler.from(error).message
                         )
                     }
                 }
@@ -136,7 +136,7 @@ class BackendRecurringTripsViewModel @Inject constructor(
                 throw cancel
             } catch (error: Exception) {
                 session.ifCurrentRevision(revision) {
-                    mutableState.update { it.copy(loading = false, errorMessage = error.message ?: "No fue posible consultar la publicación.") }
+                    mutableState.update { it.copy(loading = false, errorMessage = BackendErrorHandler.from(error).message) }
                 }
             }
         }
@@ -195,8 +195,7 @@ class BackendRecurringTripsViewModel @Inject constructor(
                     mutableState.update {
                         it.copy(
                             loading = false,
-                            errorMessage = error.message
-                                ?: "No fue posible consultar los viajes."
+                            errorMessage = BackendErrorHandler.from(error).message
                         )
                     }
                 }
@@ -221,7 +220,7 @@ class BackendRecurringTripsViewModel @Inject constructor(
                 throw cancel
             } catch (error: Exception) {
                 session.ifCurrentRevision(revision) {
-                    mutableState.update { it.copy(loading = false, errorMessage = error.message ?: "No fue posible consultar las reservaciones.") }
+                    mutableState.update { it.copy(loading = false, errorMessage = BackendErrorHandler.from(error).message) }
                 }
             }
         }
@@ -266,8 +265,7 @@ class BackendRecurringTripsViewModel @Inject constructor(
                         it.copy(
                             loading = false,
                             selectedTrip = null,
-                            errorMessage = error.message
-                                ?: "No fue posible consultar el detalle del viaje."
+                            errorMessage = BackendErrorHandler.from(error).message
                         )
                     }
                 }

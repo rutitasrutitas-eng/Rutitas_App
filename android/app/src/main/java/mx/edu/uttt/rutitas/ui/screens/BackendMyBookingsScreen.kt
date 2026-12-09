@@ -68,7 +68,14 @@ fun BackendMyBookingsScreen(
                     OutlinedButton(onClick = { vm.load(result.page) }, enabled = !ui.loading) { Text("Actualizar") }
                 }
             }
-            ui.error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
+            ui.error?.let { message ->
+                item {
+                    Text(message, color = MaterialTheme.colorScheme.error)
+                    if (result == null) {
+                        OutlinedButton(onClick = { vm.load() }, enabled = !ui.loading) { Text("Reintentar") }
+                    }
+                }
+            }
         }
     }
 }

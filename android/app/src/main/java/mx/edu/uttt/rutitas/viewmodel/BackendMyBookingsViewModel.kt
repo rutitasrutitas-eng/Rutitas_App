@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import mx.edu.uttt.rutitas.data.BackendSessionState
 import mx.edu.uttt.rutitas.network.BackendBookingPageReadDto
+import mx.edu.uttt.rutitas.network.BackendErrorHandler
 import mx.edu.uttt.rutitas.repository.BackendRecurringReadRepository
 import javax.inject.Inject
 
@@ -48,7 +49,7 @@ class BackendMyBookingsViewModel @Inject constructor(
                 throw cancel
             } catch (error: Exception) {
                 session.ifCurrentRevision(revision) {
-                    mutableState.value = BackendMyBookingsUiState(error = error.message ?: "No fue posible consultar tus reservaciones.")
+                    mutableState.value = BackendMyBookingsUiState(error = BackendErrorHandler.from(error).message)
                 }
             }
         }

@@ -72,7 +72,9 @@ class AuthViewModel @Inject constructor(
                     throw e
                 } catch (e: Exception) {
                     _ui.value = AuthUiState(
-                        error = "No fue posible iniciar sesion. Verifica tus datos y conexion."
+                        error = mx.edu.uttt.rutitas.network.BackendErrorHandler.from(e).let {
+                            if (it.statusCode == 400 || it.statusCode == 401) "Correo o contraseña incorrectos." else it.message
+                        }
                     )
                 }
             }
@@ -111,7 +113,7 @@ class AuthViewModel @Inject constructor(
                     throw e
                 } catch (e: Exception) {
                     _ui.value = AuthUiState(
-                        error = "No fue posible crear la cuenta. Verifica tus datos y conexion."
+                        error = mx.edu.uttt.rutitas.network.BackendErrorHandler.from(e).message
                     )
                 }
             }
