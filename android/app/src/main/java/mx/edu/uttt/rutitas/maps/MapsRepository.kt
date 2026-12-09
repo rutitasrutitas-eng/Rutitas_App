@@ -2,6 +2,7 @@ package mx.edu.uttt.rutitas.maps
 
 import com.google.gson.JsonParseException
 import com.google.gson.stream.MalformedJsonException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import mx.edu.uttt.rutitas.data.BackendSessionBinding
@@ -32,7 +33,8 @@ class MapsRepository(
     private val tokenStore: SecureTokenStore,
     val mode: MapsMode,
     private val monotonicMillis: () -> Long = { System.nanoTime() / 1_000_000L },
-    private val now: () -> Instant = Instant::now
+    private val now: () -> Instant = Instant::now,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
     private val startedAt = monotonicMillis()
     /** Milisegundos desde [startedAt] hasta los que no se permite enviar. */
@@ -103,7 +105,7 @@ class MapsRepository(
         validate: () -> Unit,
         call: suspend (BackendSessionBinding) -> Response<W>,
         map: (W, MapsSource) -> T
-    ): MapsResult<T> = withContext(Dispatchers.IO) {
+    ): MapsResult<T> = withContext(dispatcher) {
         val source = mode.source
             ?: return@withContext MapsResult.Failure(MapsFailure.Disabled)
 

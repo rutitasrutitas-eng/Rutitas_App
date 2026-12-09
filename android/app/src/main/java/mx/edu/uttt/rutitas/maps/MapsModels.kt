@@ -41,21 +41,21 @@ sealed interface MapsResult<out T> {
 
 /** Motivos de fallo. Ninguno provoca reintentos automaticos ni resultados simulados. */
 sealed class MapsFailure(val userMessage: String) {
-    object Disabled : MapsFailure("Los mapas aun no estan disponibles en esta version.")
-    object InvalidRequest : MapsFailure("Revisa los datos de ubicacion e intenta de nuevo.")
-    object SessionRequired : MapsFailure("Inicia sesion para usar los mapas.")
-    object SessionChanged : MapsFailure("La sesion cambio. Vuelve a realizar la consulta.")
+    object Disabled : MapsFailure("Los mapas aún no están disponibles en esta version.")
+    object InvalidRequest : MapsFailure("Revisa los datos de ubicación e intenta de nuevo.")
+    object SessionRequired : MapsFailure("Inicia sesión para usar los mapas.")
+    object SessionChanged : MapsFailure("La sesión cambió. Vuelve a realizar la consulta.")
     object Forbidden : MapsFailure("Tu cuenta no tiene acceso a los mapas.")
-    object NotFound : MapsFailure("No se encontro la ubicacion o el recorrido.")
+    object NotFound : MapsFailure("No se encontró la ubicación o el recorrido.")
     object PayloadTooLarge : MapsFailure("El recorrido tiene demasiados datos.")
     data class RateLimited(val retryAfterSeconds: Long) :
         MapsFailure("Demasiadas consultas. Espera $retryAfterSeconds segundos.")
-    object ProviderError : MapsFailure("El servicio de mapas respondio con un error.")
+    object ProviderError : MapsFailure("El servicio de mapas respondió con un error.")
     data class Unavailable(val retryAfterSeconds: Long?) :
-        MapsFailure("El servicio de mapas no esta disponible por ahora.")
-    object Timeout : MapsFailure("El servicio de mapas tardo demasiado en responder.")
+        MapsFailure("El servicio de mapas no está disponible por ahora.")
+    object Timeout : MapsFailure("El servicio de mapas tardó demasiado en responder.")
     object Network : MapsFailure("No se pudo conectar. Revisa tu internet.")
-    object InvalidResponse : MapsFailure("El servicio de mapas devolvio datos no validos.")
+    object InvalidResponse : MapsFailure("El servicio de mapas devolvio datos no válidos.")
     data class Unexpected(val statusCode: Int) :
         MapsFailure("No fue posible consultar los mapas.")
 }
