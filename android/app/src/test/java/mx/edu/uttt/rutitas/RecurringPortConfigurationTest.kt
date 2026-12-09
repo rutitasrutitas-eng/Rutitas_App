@@ -2,6 +2,7 @@ package mx.edu.uttt.rutitas
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.URI
 
@@ -10,6 +11,19 @@ class RecurringPortConfigurationTest {
         val expectedBackendPort = when (BuildConfig.BUILD_TYPE) {
             "labInt05", "labMapsQa" -> 8085
             "labRecurringGet" -> 8086
+            "labAzureReads" -> {
+                val backend = URI(BuildConfig.BACKEND_BASE_URL)
+                assertEquals("https", backend.scheme)
+                assertTrue(BuildConfig.BACKEND_BASE_URL.endsWith("/api/v1/"))
+                assertEquals(BuildConfig.BACKEND_BASE_URL, BuildConfig.RECURRING_BASE_URL)
+                assertEquals(BuildConfig.RECURRING_BASE_URL, BuildConfig.RECURRING_BACKEND_BASE_URL)
+                assertTrue(BuildConfig.RECURRING_READS_ENABLED)
+                assertFalse(BuildConfig.ENABLE_MAPS_MOCK)
+                assertFalse(BuildConfig.DEMO_MODE)
+                assertFalse(BuildConfig::class.java.getField("DRIVER_WRITES_ENABLED").getBoolean(null))
+                assertFalse(BuildConfig::class.java.getField("RECURRING_WRITES_ENABLED").getBoolean(null))
+                return
+            }
             "debug", "release" -> {
                 assertFalse(BuildConfig.RECURRING_READS_ENABLED)
                 return

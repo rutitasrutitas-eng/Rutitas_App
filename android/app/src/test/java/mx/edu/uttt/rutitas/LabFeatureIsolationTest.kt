@@ -20,10 +20,11 @@ class LabFeatureIsolationTest {
 
     @Test
     fun recurringReadsOnlyEnabledInRecurringLab() {
-        val expected = BuildConfig.BUILD_TYPE == "labRecurringGet"
+        val expected = BuildConfig.BUILD_TYPE in
+            setOf("labRecurringGet", "labAzureReads")
 
         assertEquals(
-            "Las lecturas recurrentes solo deben habilitarse en labRecurringGet",
+            "Las lecturas recurrentes solo deben habilitarse en labRecurringGet y labAzureReads",
             expected,
             BuildConfig.RECURRING_READS_ENABLED
         )

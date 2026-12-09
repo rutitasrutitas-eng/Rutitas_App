@@ -21,8 +21,22 @@ val backendBaseUrl = System.getenv("RUTITAS_BACKEND_URL")
         "RUTITAS_BACKEND_URL",
         "https://example.invalid/api/v1/"
     )
+// URL HTTPS de Azure Testing para labAzureReads. Se define fuera de Git.
+val azureTestingBaseUrl = System.getenv("RUTITAS_TESTING_URL")
+    ?.takeIf { it.isNotBlank() }
+    ?: localProps.getProperty(
+        "RUTITAS_TESTING_URL",
+        "https://example.invalid/api/v1/"
+    )
 val labInt05RecurringHostBaseUrl = "http://10.0.2.2:8086/"
 val labInt05MapsHostBaseUrl = "http://10.0.2.2:8087/"
+
+require(
+    azureTestingBaseUrl.startsWith("https://") &&
+    azureTestingBaseUrl.endsWith("/api/v1/")
+) {
+    "RUTITAS_TESTING_URL debe usar HTTPS y terminar en /api/v1/"
+}
 
 require(
     backendBaseUrl.startsWith("https://") &&
@@ -152,6 +166,23 @@ android {
             buildConfigField("boolean", "RECURRING_WRITES_ENABLED", "false")
             buildConfigField("boolean", "ENABLE_MAPS_MOCK", "false")
             buildConfigField("boolean", "ALLOW_SYNTHETIC_REGISTRATION", "false")
+        }
+        // Solo lecturas autenticadas contra Azure Testing. Sin escrituras, Maps Mock ni DEMO.
+        create("labAzureReads") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".azreads"
+            versionNameSuffix = "-azreads"
+            isDebuggable = true
+            buildConfigField("boolean", "DEMO_MODE", "false")
+            buildConfigField("boolean", "RECURRING_READS_ENABLED", "true")
+            buildConfigField("boolean", "DRIVER_WRITES_ENABLED", "false")
+            buildConfigField("boolean", "RECURRING_WRITES_ENABLED", "false")
+            buildConfigField("boolean", "ENABLE_MAPS_MOCK", "false")
+            buildConfigField("boolean", "ALLOW_SYNTHETIC_REGISTRATION", "false")
+            buildConfigField("String", "BACKEND_BASE_URL", "\"$azureTestingBaseUrl\"")
+            buildConfigField("String", "RECURRING_BASE_URL", "\"$azureTestingBaseUrl\"")
+            buildConfigField("String", "RECURRING_BACKEND_BASE_URL", "\"$azureTestingBaseUrl\"")
+            buildConfigField("String", "MAPS_MOCK_BASE_URL", "\"$azureTestingBaseUrl\"")
         }
         create("labMapsQa") {
             initWith(getByName("labInt05"))
