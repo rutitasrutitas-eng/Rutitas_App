@@ -12,22 +12,28 @@ import mx.edu.uttt.rutitas.data.BackendSessionState
 import mx.edu.uttt.rutitas.data.SecureTokenStore
 import mx.edu.uttt.rutitas.maps.MapsRetryAfter
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.ResponseBody
 import okio.Buffer
+import retrofit2.Response
 import java.io.EOFException
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
+import java.time.format.DateTimeParseException
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Sube la foto de perfil al Backend, que la valida, limpia y modera.
+ * Foto de perfil propia a traves del Backend, que la valida, limpia y modera.
  *
- * - Android nunca decide si la foto es apropiada; solo muestra el motivo del 422.
+ * - Android nunca decide si la foto es apropiada; solo traduce el 422.
  * - Una solicitud por llamada, sin reintentos automaticos.
- * - 429 y 503 con Retry-After bloquean nuevas subidas hasta que venza.
+ * - 429 y 503 con Retry-After bloquean nuevas solicitudes hasta que venza.
+ * - Toda respuesta se descarta si la sesion cambio mientras estaba en curso.
  */
 class ProfilePhotoRepository(
     private val api: ProfilePhotoApiService,
@@ -41,6 +47,7 @@ class ProfilePhotoRepository(
     private val startedAt = monotonicMillis()
     private val blockedUntil = AtomicLong(0L)
 
+    /** PUT /users/me/photo con una sola parte image. */
     suspend fun upload(raw: ByteArray): ProfilePhotoResult = withContext(dispatcher) {
         if (!enabled) return@withContext fail(ProfilePhotoFailure.Disabled)
 
@@ -53,76 +60,141 @@ class ProfilePhotoRepository(
             PhotoPreparation.Corrupt -> return@withContext fail(ProfilePhotoFailure.InvalidImage)
         }
 
-        remainingBlockSeconds()?.let {
-            return@withContext fail(ProfilePhotoFailure.RateLimited(it))
-        }
-
-        val binding = try {
-            session.bind(tokenStore.read())
-        } catch (_: IllegalStateException) {
-            return@withContext fail(ProfilePhotoFailure.SessionRequired)
-        }
-
         val part = MultipartBody.Part.createFormData(
             PART_NAME,
             photo.format.fileName,
             photo.bytes.toRequestBody(photo.format.mimeType.toMediaType())
         )
 
+        execute(
+            call = { api.replaceMyProfilePhoto(it.authorizationHeader(), it, part) },
+            onSuccess = { response ->
+                val stored = response.body()?.let(::stored)
+                    ?: return@execute fail(ProfilePhotoFailure.InvalidResponse)
+                ProfilePhotoResult.Uploaded(stored, LocalProfilePhoto(photo.bytes, photo.format))
+            }
+        )
+    }
+
+    /** GET /users/me/photo. 404 significa que la cuenta no tiene foto. */
+    suspend fun download(): ProfilePhotoResult = withContext(dispatcher) {
+        if (!enabled) return@withContext fail(ProfilePhotoFailure.Disabled)
+        execute(
+            call = { api.getMyProfilePhoto(it.authorizationHeader(), it) },
+            notFound = ProfilePhotoResult.NoPhoto,
+            onSuccess = { response -> response.body().use(::downloaded) }
+        )
+    }
+
+    /** DELETE /users/me/photo. 204 tambien si ya no habia foto. */
+    suspend fun remove(): ProfilePhotoResult = withContext(dispatcher) {
+        if (!enabled) return@withContext fail(ProfilePhotoFailure.Disabled)
+        execute(
+            call = { api.deleteMyProfilePhoto(it.authorizationHeader(), it) },
+            onSuccess = { response ->
+                if (response.code() == 204) ProfilePhotoResult.Removed
+                else fail(ProfilePhotoFailure.InvalidResponse)
+            }
+        )
+    }
+
+    private suspend fun <W> execute(
+        call: suspend (BackendSessionBinding) -> Response<W>,
+        onSuccess: (Response<W>) -> ProfilePhotoResult,
+        notFound: ProfilePhotoResult? = null
+    ): ProfilePhotoResult {
+        remainingBlockSeconds()?.let { return fail(ProfilePhotoFailure.RateLimited(it)) }
+
+        val binding = try {
+            session.bind(tokenStore.read())
+        } catch (_: IllegalStateException) {
+            return fail(ProfilePhotoFailure.SessionRequired)
+        }
+
         val response = try {
-            api.replaceMyProfilePhoto(binding.authorizationHeader(), binding, part)
-        } catch (_: JsonParseException) {
-            return@withContext failure(binding, ProfilePhotoFailure.InvalidResponse)
-        } catch (_: MalformedJsonException) {
-            return@withContext failure(binding, ProfilePhotoFailure.InvalidResponse)
-        } catch (_: EOFException) {
-            return@withContext failure(binding, ProfilePhotoFailure.InvalidResponse)
-        } catch (_: InterruptedIOException) {
-            return@withContext failure(binding, ProfilePhotoFailure.Timeout)
-        } catch (_: IOException) {
-            return@withContext failure(binding, ProfilePhotoFailure.Network)
+            call(binding)
+        } catch (e: Exception) {
+            return failure(binding, transportFailure(e) ?: throw e)
         }
 
         if (!response.isSuccessful) {
-            val reason = httpFailure(
-                response.code(),
-                response.headers()["Retry-After"],
-                response.errorBody()
-            )
-            return@withContext if (reason == ProfilePhotoFailure.SessionRequired) {
-                fail(reason)
+            val code = response.code()
+            val reason = if (code == 404 && notFound != null) {
+                response.errorBody()?.close()
+                null
             } else {
-                failure(binding, reason)
+                httpFailure(code, response.headers()["Retry-After"], response.errorBody())
+            }
+            return when {
+                reason == ProfilePhotoFailure.SessionRequired -> fail(reason)
+                reason != null -> failure(binding, reason)
+                isCurrent(binding) -> notFound!!
+                else -> fail(ProfilePhotoFailure.SessionChanged)
             }
         }
 
-        // La foto pudo guardarse en la cuenta anterior; no se muestra en la nueva.
-        if (!isCurrent(binding)) return@withContext fail(ProfilePhotoFailure.SessionChanged)
-
-        val photoId = response.body()?.photoId?.trim()
-        if (photoId.isNullOrEmpty() || photoId.length > MAX_ID_LENGTH ||
-            photoId.any { it.isISOControl() || it.isWhitespace() }
-        ) {
-            return@withContext fail(ProfilePhotoFailure.InvalidResponse)
+        if (!isCurrent(binding)) {
+            (response.body() as? ResponseBody)?.close()
+            // Un PUT pudo guardarse en la cuenta anterior; no se muestra en la nueva.
+            return fail(ProfilePhotoFailure.SessionChanged)
         }
-        ProfilePhotoResult.Uploaded(photoId)
+
+        val result = try {
+            onSuccess(response)
+        } catch (e: Exception) {
+            return failure(binding, transportFailure(e) ?: throw e)
+        }
+        return if (isCurrent(binding)) result else fail(ProfilePhotoFailure.SessionChanged)
     }
 
-    private fun httpFailure(code: Int, retryAfterHeader: String?, body: ResponseBody?): ProfilePhotoFailure {
-        val problem = body.use { readProblem(it) }
+    private fun transportFailure(e: Exception): ProfilePhotoFailure? = when (e) {
+        is JsonParseException, is MalformedJsonException, is EOFException ->
+            ProfilePhotoFailure.InvalidResponse
+        is InterruptedIOException -> ProfilePhotoFailure.Timeout
+        is IOException -> ProfilePhotoFailure.Network
+        else -> null
+    }
+
+    private fun stored(wire: ProfilePhotoWire): StoredProfilePhoto? {
+        val photoId = wire.photoId?.trim()
+        if (photoId.isNullOrEmpty() || photoId.length > MAX_ID_LENGTH ||
+            photoId.any { it.isISOControl() || it.isWhitespace() }
+        ) return null
+        val updatedAt = utcInstant(wire.updatedAtUtc) ?: return null
+        val format = formatOf(wire.contentType) ?: return null
+        val size = wire.sizeBytes ?: return null
+        if (size !in 1L..ProfilePhotoPreparer.MAX_BYTES.toLong()) return null
+        return StoredProfilePhoto(photoId, updatedAt, format, size)
+    }
+
+    private fun downloaded(body: ResponseBody?): ProfilePhotoResult {
+        if (body == null) return fail(ProfilePhotoFailure.InvalidResponse)
+        val declared = formatOf(body.contentType()?.let { "${it.type}/${it.subtype}" })
+            ?: return fail(ProfilePhotoFailure.InvalidResponse)
+        val bytes = ProfilePhotoPreparer.readBounded(body.byteStream())
+            ?: return fail(ProfilePhotoFailure.InvalidResponse)
+        val prepared = ProfilePhotoPreparer.prepare(bytes) as? PhotoPreparation.Ready
+        if (prepared == null || prepared.photo.format != declared) {
+            return fail(ProfilePhotoFailure.InvalidResponse)
+        }
+        return ProfilePhotoResult.Downloaded(LocalProfilePhoto(prepared.photo.bytes, declared))
+    }
+
+    private fun httpFailure(
+        code: Int,
+        retryAfterHeader: String?,
+        body: ResponseBody?
+    ): ProfilePhotoFailure {
+        val problemCode = body.use { readProblem(it) }.string("code")
         val retryAfter = MapsRetryAfter.seconds(retryAfterHeader, now())
         return when (code) {
             400 -> ProfilePhotoFailure.InvalidImage
             401 -> ProfilePhotoFailure.SessionRequired
+            403 -> ProfilePhotoFailure.Forbidden
             413 -> ProfilePhotoFailure.TooLarge
             415 -> ProfilePhotoFailure.UnsupportedFormat
-            422 -> if (problem.string("code") == POLICY_REJECTED) {
-                ProfilePhotoFailure.Rejected(
-                    safeReason(problem.string("reason") ?: problem.string("detail"))
-                )
-            } else {
-                ProfilePhotoFailure.InvalidImage
-            }
+            422 -> if (problemCode == POLICY_REJECTED) ProfilePhotoFailure.Rejected
+            else ProfilePhotoFailure.InvalidImage
             429 -> {
                 val seconds = retryAfter ?: MapsRetryAfter.DEFAULT_SECONDS
                 block(seconds)
@@ -186,19 +258,18 @@ class ProfilePhotoRepository(
         const val POLICY_REJECTED = "PHOTO_POLICY_REJECTED"
         private const val MAX_ID_LENGTH = 128
         private const val MAX_ERROR_BYTES = 16L * 1024L
-        private const val MAX_REASON_LENGTH = 160
 
-        /** Texto del Backend mostrado en pantalla: sin controles y con longitud acotada. */
-        internal fun safeReason(raw: String?): String? {
-            val clean = raw
-                ?.map { if (it.isISOControl()) ' ' else it }
-                ?.joinToString("")
-                ?.replace(Regex("\\s+"), " ")
-                ?.trim()
-                .orEmpty()
-            if (clean.isEmpty()) return null
-            return if (clean.length <= MAX_REASON_LENGTH) clean
-            else clean.take(MAX_REASON_LENGTH - 1).trimEnd() + "…"
+        internal fun formatOf(contentType: String?): PhotoFormat? {
+            val media = contentType?.toMediaTypeOrNull() ?: return null
+            val essence = "${media.type}/${media.subtype}".lowercase()
+            return PhotoFormat.entries.firstOrNull { it.mimeType == essence }
+        }
+
+        internal fun utcInstant(value: String?): Instant? = try {
+            val parsed = OffsetDateTime.parse(value ?: return null)
+            if (parsed.offset == ZoneOffset.UTC) parsed.toInstant() else null
+        } catch (_: DateTimeParseException) {
+            null
         }
     }
 }

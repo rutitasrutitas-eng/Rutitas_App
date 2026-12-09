@@ -12,7 +12,9 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.mockwebserver.SocketPolicy
+import okio.Buffer
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -51,6 +53,19 @@ class ProfilePhotoRepositoryTest {
         segment(0xDB, ByteArray(65) { 1 }) +
         segment(0xDA, bytes(1, 1, 0, 0, 0x3F, 0)) +
         bytes(0x12, 0x34, 0x56, 0xFF, 0xD9)
+
+    /** JPEG sintetico ya limpio, como lo devolveria el Backend. */
+    private val cleanPhoto = bytes(0xFF, 0xD8) +
+        segment(0xDB, ByteArray(65) { 1 }) +
+        segment(0xDA, bytes(1, 1, 0, 0, 0x3F, 0)) +
+        bytes(0x12, 0x34, 0x56, 0xFF, 0xD9)
+
+    private fun stored(
+        id: String,
+        updatedAt: String = "2026-12-09T07:40:00Z",
+        contentType: String = "image/jpeg",
+        size: Long = 2048
+    ) = """{"photoId":"$id","updatedAtUtc":"$updatedAt","contentType":"$contentType","sizeBytes":$size}"""
 
     @Before
     fun setUp() {
@@ -102,11 +117,16 @@ class ProfilePhotoRepositoryTest {
 
     @Test
     fun uploadsOneImagePartWithSessionAndWithoutLocation() {
-        status(200, """{"photoId":"ph_9f2c"}""")
+        status(200, stored("ph_9f2c"))
 
-        val result = upload()
+        val result = upload() as ProfilePhotoResult.Uploaded
 
-        assertEquals(ProfilePhotoResult.Uploaded("ph_9f2c"), result)
+        assertEquals(
+            StoredProfilePhoto("ph_9f2c", Instant.parse("2026-12-09T07:40:00Z"), PhotoFormat.JPEG, 2048),
+            result.stored
+        )
+        assertEquals(PhotoFormat.JPEG, result.local.format)
+        assertFalse(String(result.local.bytes, Charsets.ISO_8859_1).contains("GPS"))
         val request = recorded()
         assertEquals("PUT", request.method)
         assertEquals("/api/v1/users/me/photo", request.path)
@@ -154,51 +174,38 @@ class ProfilePhotoRepositoryTest {
     }
 
     @Test
-    fun policyRejectionShowsTheBackendReason() {
+    fun policyRejectionUsesTheStableCodeAndASpanishMessage() {
         status(
             422,
-            """{"type":"about:blank","title":"Foto rechazada","status":422,
-               "code":"PHOTO_POLICY_REJECTED","reason":"La imagen contiene contenido para adultos."}"""
+            """{"type":"about:blank","title":"Profile photo rejected","status":422,
+               "code":"PHOTO_POLICY_REJECTED","detail":"texto auxiliar en ingles"}""",
+            "Content-Type" to "application/problem+json"
         )
 
-        val failure = reason(upload()) as ProfilePhotoFailure.Rejected
+        val failure = reason(upload())
 
-        assertEquals("La imagen contiene contenido para adultos.", failure.reason)
-        assertTrue(failure.userMessage.contains("contenido para adultos"))
-    }
-
-    @Test
-    fun policyRejectionUsesDetailWhenReasonIsMissing() {
-        status(422, """{"code":"PHOTO_POLICY_REJECTED","detail":"Contenido violento."}""")
-        assertEquals(ProfilePhotoFailure.Rejected("Contenido violento."), reason(upload()))
-    }
-
-    @Test
-    fun rejectionReasonIsCleanedAndBounded() {
-        val long = "x".repeat(400)
-        status(422, """{"code":"PHOTO_POLICY_REJECTED","reason":"linea\u0000uno\n\tdos"}""")
-        status(422, """{"code":"PHOTO_POLICY_REJECTED","reason":"$long"}""")
-        status(422, """{"code":"PHOTO_POLICY_REJECTED","reason":"   "}""")
-
-        assertEquals(ProfilePhotoFailure.Rejected("linea uno dos"), reason(upload()))
-        val bounded = (reason(upload()) as ProfilePhotoFailure.Rejected).reason!!
-        assertEquals(160, bounded.length)
-        assertEquals(ProfilePhotoFailure.Rejected(null), reason(upload()))
+        assertEquals(ProfilePhotoFailure.Rejected, failure)
+        assertEquals(
+            "La foto no cumple la politica de contenido. Elige otra imagen.",
+            failure.userMessage
+        )
+        assertFalse(failure.userMessage.contains("auxiliar"))
     }
 
     @Test
     fun unprocessableWithoutPolicyCodeIsAnInvalidImage() {
         status(422, """{"code":"OTRO"}""")
+        status(422, """{"title":"PHOTO_POLICY_REJECTED"}""")
         status(422, "no es json")
-        assertEquals(ProfilePhotoFailure.InvalidImage, reason(upload()))
-        assertEquals(ProfilePhotoFailure.InvalidImage, reason(upload()))
+        repeat(3) { assertEquals(ProfilePhotoFailure.InvalidImage, reason(upload())) }
     }
 
     @Test
     fun contractStatusesMapToSpecificFailures() {
-        status(400); status(401); status(413); status(415); status(500)
+        status(400); status(401); status(403); status(413); status(415); status(500)
         assertEquals(ProfilePhotoFailure.InvalidImage, reason(upload()))
         assertEquals(ProfilePhotoFailure.SessionRequired, reason(upload()))
+        assertEquals(ProfilePhotoFailure.Forbidden, reason(upload()))
         assertEquals(ProfilePhotoFailure.TooLarge, reason(upload()))
         assertEquals(ProfilePhotoFailure.UnsupportedFormat, reason(upload()))
         assertEquals(ProfilePhotoFailure.Unexpected(500), reason(upload()))
@@ -215,8 +222,8 @@ class ProfilePhotoRepositoryTest {
         assertEquals(1, server.requestCount)
 
         clock += 15_000
-        status(200, """{"photoId":"ph_2"}""")
-        assertEquals(ProfilePhotoResult.Uploaded("ph_2"), upload(repository))
+        status(200, stored("ph_2"))
+        assertTrue(upload(repository) is ProfilePhotoResult.Uploaded)
         assertEquals(2, server.requestCount)
     }
 
@@ -240,12 +247,94 @@ class ProfilePhotoRepositoryTest {
 
     @Test
     fun invalidSuccessBodiesAreRejected() {
-        status(200, """{}""")
-        status(200, """{"photoId":"  "}""")
-        status(200, """{"photoId":"ph 1"}""")
-        status(200, """{"photoId":"${"a".repeat(129)}"}""")
-        status(200, "{no es json")
-        repeat(5) { assertEquals(ProfilePhotoFailure.InvalidResponse, reason(upload())) }
+        val bodies = listOf(
+            "{}",
+            stored("  "),
+            stored("ph 1"),
+            stored("a".repeat(129)),
+            stored("ph_1", updatedAt = "2026-12-09T01:40:00-06:00"),
+            stored("ph_1", updatedAt = "ayer"),
+            stored("ph_1", contentType = "image/gif"),
+            stored("ph_1", size = 0),
+            stored("ph_1", size = 4_194_305),
+            """{"photoId":"ph_1","updatedAtUtc":"2026-12-09T07:40:00Z","contentType":"image/png"}""",
+            "{no es json"
+        )
+        bodies.forEach { status(200, it) }
+        repeat(bodies.size) { assertEquals(ProfilePhotoFailure.InvalidResponse, reason(upload())) }
+    }
+
+    @Test
+    fun downloadReturnsTheModeratedBytesWithTheirRealType() = runBlocking {
+        server.enqueue(
+            MockResponse().setBody(Buffer().write(cleanPhoto))
+                .setHeader("Content-Type", "image/jpeg")
+                .setHeader("Cache-Control", "no-store")
+        )
+
+        val result = repository().download() as ProfilePhotoResult.Downloaded
+
+        assertArrayEquals(cleanPhoto, result.photo.bytes)
+        assertEquals(PhotoFormat.JPEG, result.photo.format)
+        val request = recorded()
+        assertEquals("GET", request.method)
+        assertEquals("/api/v1/users/me/photo", request.path)
+        assertEquals("Bearer synthetic-token", request.getHeader("Authorization"))
+    }
+
+    @Test
+    fun downloadWithoutPhotoIsNotAnError() = runBlocking {
+        status(404, """{"title":"Not Found","status":404}""")
+        assertEquals(ProfilePhotoResult.NoPhoto, repository().download())
+    }
+
+    @Test
+    fun downloadRejectsMismatchedOrInvalidImages() = runBlocking {
+        val repository = repository()
+        server.enqueue(MockResponse().setBody(Buffer().write(cleanPhoto)).setHeader("Content-Type", "image/png"))
+        server.enqueue(MockResponse().setBody(Buffer().write(cleanPhoto)).setHeader("Content-Type", "text/html"))
+        server.enqueue(MockResponse().setBody("<html>hola</html>").setHeader("Content-Type", "image/jpeg"))
+        server.enqueue(MockResponse().setBody(Buffer().write(cleanPhoto)))
+        server.enqueue(
+            MockResponse().setBody(Buffer().write(cleanPhoto + ByteArray(ProfilePhotoPreparer.MAX_BYTES)))
+                .setHeader("Content-Type", "image/jpeg")
+        )
+        repeat(5) {
+            assertEquals(ProfilePhotoFailure.InvalidResponse, reason(repository.download()))
+        }
+    }
+
+    @Test
+    fun downloadMapsSessionAndAvailabilityFailures() = runBlocking {
+        val repository = repository()
+        status(401)
+        assertEquals(ProfilePhotoFailure.SessionRequired, reason(repository.download()))
+        status(503, "", "Retry-After" to "10")
+        assertEquals(ProfilePhotoFailure.Unavailable(10), reason(repository.download()))
+    }
+
+    @Test
+    fun removeSendsDeleteAndAcceptsOnly204() = runBlocking {
+        val repository = repository()
+        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("{}"))
+
+        assertEquals(ProfilePhotoResult.Removed, repository.remove())
+        assertEquals(ProfilePhotoResult.Removed, repository.remove())
+        assertEquals(ProfilePhotoFailure.InvalidResponse, reason(repository.remove()))
+
+        val request = recorded()
+        assertEquals("DELETE", request.method)
+        assertEquals("/api/v1/users/me/photo", request.path)
+        assertEquals("Bearer synthetic-token", request.getHeader("Authorization"))
+        assertEquals(0L, request.bodySize)
+    }
+
+    @Test
+    fun removeWithoutSessionIsReported() = runBlocking {
+        status(401)
+        assertEquals(ProfilePhotoFailure.SessionRequired, reason(repository().remove()))
     }
 
     @Test
@@ -259,7 +348,7 @@ class ProfilePhotoRepositoryTest {
     @Test
     fun resultIsDiscardedWhenTheAccountChanges() = runBlocking {
         server.enqueue(
-            MockResponse().setBody("""{"photoId":"ph_old"}""")
+            MockResponse().setBody(stored("ph_old"))
                 .setBodyDelay(200, TimeUnit.MILLISECONDS)
         )
         val pending = async(Dispatchers.IO) { repository().upload(photoWithGps) }
@@ -274,6 +363,7 @@ class ProfilePhotoRepositoryTest {
         assertTrue(profilePhotoEnabledFor(debug = true, demoMode = false))
         assertFalse(profilePhotoEnabledFor(debug = true, demoMode = true))
         assertFalse(profilePhotoEnabledFor(debug = false, demoMode = false))
-        assertNull(ProfilePhotoRepository.safeReason("\u0000\n"))
+        assertEquals(PhotoFormat.PNG, ProfilePhotoRepository.formatOf("IMAGE/PNG; charset=binary"))
+        assertNull(ProfilePhotoRepository.formatOf("image/webp"))
     }
 }

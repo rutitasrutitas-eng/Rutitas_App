@@ -18,23 +18,28 @@ import java.io.IOException
 import java.io.InputStream
 import javax.inject.Inject
 
+enum class ProfilePhotoTask { LOADING, UPLOADING, REMOVING }
+
 data class ProfilePhotoUiState(
     val enabled: Boolean,
-    val uploading: Boolean = false,
-    val photoId: String? = null,
+    val task: ProfilePhotoTask? = null,
+    /** Copia local en memoria; se descarta al cerrar sesion o cambiar de cuenta. */
+    val photo: LocalProfilePhoto? = null,
     val message: String? = null,
     val isError: Boolean = false,
     val rejected: Boolean = false
-)
+) {
+    val busy: Boolean get() = task != null
+}
 
 /**
- * Estado de la subida de foto. El resultado se descarta si cambia la sesion,
- * para no mostrar la foto de una cuenta en otra.
+ * Foto de perfil de la cuenta actual. Al cambiar la sesion se borra la copia
+ * local y se vuelve a pedir con GET, para no mostrar la foto de otra cuenta.
  */
 @HiltViewModel
 class ProfilePhotoViewModel internal constructor(
     private val repository: ProfilePhotoRepository,
-    session: BackendSessionState,
+    private val session: BackendSessionState,
     private val ioDispatcher: CoroutineDispatcher
 ) : ViewModel() {
 
@@ -50,46 +55,76 @@ class ProfilePhotoViewModel internal constructor(
     private var job: Job? = null
 
     init {
+        refresh()
         viewModelScope.launch {
             session.revision.drop(1).collect {
                 job?.cancel()
                 job = null
                 _state.value = ProfilePhotoUiState(enabled = repository.enabled)
+                refresh()
             }
+        }
+    }
+
+    /** GET silencioso: sin sesion o sin foto, simplemente no hay foto que mostrar. */
+    fun refresh() = start(ProfilePhotoTask.LOADING) {
+        when (val result = repository.download()) {
+            is ProfilePhotoResult.Downloaded -> done(photo = result.photo)
+            ProfilePhotoResult.NoPhoto -> done(photo = null)
+            is ProfilePhotoResult.Failure -> when (result.reason) {
+                ProfilePhotoFailure.SessionRequired, ProfilePhotoFailure.SessionChanged ->
+                    done(photo = null)
+                else -> failed(result.reason)
+            }
+            else -> failed(ProfilePhotoFailure.InvalidResponse)
         }
     }
 
     /** [open] abre la imagen elegida; se lee con limite en un hilo de E/S. */
-    fun upload(open: () -> InputStream?) {
-        if (!_state.value.enabled || _state.value.uploading) return
-        _state.update { it.copy(uploading = true, message = null, isError = false, rejected = false) }
-        job = viewModelScope.launch {
-            val result = when (val read = readImage(open)) {
-                null -> ProfilePhotoResult.Failure(ProfilePhotoFailure.UnreadableImage)
-                ReadOutcome.TooLarge -> ProfilePhotoResult.Failure(ProfilePhotoFailure.TooLarge)
-                is ReadOutcome.Bytes -> repository.upload(read.value)
-            }
-            _state.update {
-                when (result) {
-                    is ProfilePhotoResult.Uploaded -> it.copy(
-                        uploading = false,
-                        photoId = result.photoId,
-                        message = "Foto de perfil actualizada.",
-                        isError = false,
-                        rejected = false
-                    )
-                    is ProfilePhotoResult.Failure -> it.copy(
-                        uploading = false,
-                        message = result.reason.userMessage,
-                        isError = true,
-                        rejected = result.reason is ProfilePhotoFailure.Rejected
-                    )
-                }
-            }
+    fun upload(open: () -> InputStream?) = start(ProfilePhotoTask.UPLOADING) {
+        val result = when (val read = readImage(open)) {
+            null -> ProfilePhotoResult.Failure(ProfilePhotoFailure.UnreadableImage)
+            ReadOutcome.TooLarge -> ProfilePhotoResult.Failure(ProfilePhotoFailure.TooLarge)
+            is ReadOutcome.Bytes -> repository.upload(read.value)
+        }
+        when (result) {
+            is ProfilePhotoResult.Uploaded ->
+                done(photo = result.local, message = "Foto de perfil actualizada.")
+            is ProfilePhotoResult.Failure -> failed(result.reason)
+            else -> failed(ProfilePhotoFailure.InvalidResponse)
+        }
+    }
+
+    fun remove() = start(ProfilePhotoTask.REMOVING) {
+        when (val result = repository.remove()) {
+            ProfilePhotoResult.Removed -> done(photo = null, message = "Foto de perfil eliminada.")
+            is ProfilePhotoResult.Failure -> failed(result.reason)
+            else -> failed(ProfilePhotoFailure.InvalidResponse)
         }
     }
 
     fun clearMessage() = _state.update { it.copy(message = null, isError = false, rejected = false) }
+
+    private fun start(task: ProfilePhotoTask, block: suspend () -> Unit) {
+        val current = _state.value
+        if (!current.enabled || current.busy) return
+        _state.update { it.copy(task = task, message = null, isError = false, rejected = false) }
+        job = viewModelScope.launch { block() }
+    }
+
+    private fun done(photo: LocalProfilePhoto?, message: String? = null) = _state.update {
+        it.copy(task = null, photo = photo, message = message, isError = false, rejected = false)
+    }
+
+    /** Un error conserva la foto anterior: nada cambio en el servidor. */
+    private fun failed(reason: ProfilePhotoFailure) = _state.update {
+        it.copy(
+            task = null,
+            message = reason.userMessage,
+            isError = true,
+            rejected = reason == ProfilePhotoFailure.Rejected
+        )
+    }
 
     private suspend fun readImage(open: () -> InputStream?): ReadOutcome? =
         withContext(ioDispatcher) {

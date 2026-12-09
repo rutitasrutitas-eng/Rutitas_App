@@ -12,8 +12,10 @@ import mx.edu.uttt.rutitas.data.SecureTokenStore
 import mx.edu.uttt.rutitas.network.BackendUserDto
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
+import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -28,28 +30,57 @@ import java.io.InputStream
 
 class ProfilePhotoViewModelTest {
 
-    private class FakeApi : ProfilePhotoApiService {
-        var calls = 0
+    private fun bytes(vararg values: Int) = ByteArray(values.size) { values[it].toByte() }
+
+    private val photo = bytes(0xFF, 0xD8, 0xFF, 0xDB, 0, 4, 1, 1, 0xFF, 0xDA, 0, 2, 0x12, 0xFF, 0xD9)
+    private val serverPhoto = bytes(0xFF, 0xD8, 0xFF, 0xDB, 0, 4, 2, 2, 0xFF, 0xDA, 0, 2, 0x34, 0xFF, 0xD9)
+
+    private inner class FakeApi : ProfilePhotoApiService {
+        var puts = 0
+        var gets = 0
+        var deletes = 0
         var gate: CompletableDeferred<Unit>? = null
-        var next: () -> Response<ProfilePhotoWire> = { Response.success(ProfilePhotoWire("ph_1")) }
+        var put: () -> Response<ProfilePhotoWire> = {
+            Response.success(ProfilePhotoWire("ph_1", "2026-12-09T07:40:00Z", "image/jpeg", 15))
+        }
+        var get: () -> Response<ResponseBody> = { notFound() }
 
         override suspend fun replaceMyProfilePhoto(
             authorization: String,
             binding: BackendSessionBinding,
             image: MultipartBody.Part
         ): Response<ProfilePhotoWire> {
-            calls++
+            puts++
             gate?.await()
-            return next()
+            return put()
+        }
+
+        override suspend fun getMyProfilePhoto(
+            authorization: String,
+            binding: BackendSessionBinding
+        ): Response<ResponseBody> {
+            gets++
+            return get()
+        }
+
+        override suspend fun deleteMyProfilePhoto(
+            authorization: String,
+            binding: BackendSessionBinding
+        ): Response<Unit> {
+            deletes++
+            return Response.success(204, Unit)
         }
     }
 
-    private fun bytes(vararg values: Int) = ByteArray(values.size) { values[it].toByte() }
+    private fun notFound(): Response<ResponseBody> =
+        Response.error(404, "".toResponseBody("application/problem+json".toMediaType()))
 
-    private val photo = bytes(0xFF, 0xD8, 0xFF, 0xDB, 0, 4, 1, 1, 0xFF, 0xDA, 0, 2, 0x12, 0xFF, 0xD9)
+    private fun found(): Response<ResponseBody> =
+        Response.success(serverPhoto.toResponseBody("image/jpeg".toMediaType()))
 
     private val api = FakeApi()
     private val session = BackendSessionState()
+    private val tokenStore = Mockito.mock(SecureTokenStore::class.java)
 
     @Before
     fun setUp() {
@@ -65,7 +96,6 @@ class ProfilePhotoViewModelTest {
     )
 
     private fun viewModel(enabled: Boolean = true): ProfilePhotoViewModel {
-        val tokenStore = Mockito.mock(SecureTokenStore::class.java)
         Mockito.`when`(tokenStore.read()).thenReturn("synthetic-token")
         return ProfilePhotoViewModel(
             ProfilePhotoRepository(
@@ -79,23 +109,43 @@ class ProfilePhotoViewModelTest {
     private fun open(data: ByteArray): () -> InputStream? = { ByteArrayInputStream(data) }
 
     @Test
-    fun successfulUploadShowsConfirmation() {
+    fun openingLoadsThePersistedPhoto() {
+        api.get = { found() }
+        val vm = viewModel()
+
+        assertEquals(1, api.gets)
+        assertArrayEquals(serverPhoto, vm.state.value.photo!!.bytes)
+        assertNull(vm.state.value.message)
+        assertFalse(vm.state.value.busy)
+    }
+
+    @Test
+    fun missingPhotoLoadsQuietly() {
+        val vm = viewModel()
+
+        assertNull(vm.state.value.photo)
+        assertNull(vm.state.value.message)
+    }
+
+    @Test
+    fun successfulUploadShowsTheLocalCopyImmediately() {
         val vm = viewModel()
         vm.upload(open(photo))
 
         val state = vm.state.value
-        assertFalse(state.uploading)
-        assertEquals("ph_1", state.photoId)
+        assertFalse(state.busy)
+        assertArrayEquals(photo, state.photo!!.bytes)
         assertEquals("Foto de perfil actualizada.", state.message)
         assertFalse(state.isError)
     }
 
     @Test
-    fun rejectionIsShownAsError() {
-        api.next = {
+    fun rejectionKeepsThePreviousPhotoAndShowsTheFixedMessage() {
+        api.get = { found() }
+        api.put = {
             Response.error(
                 422,
-                """{"code":"PHOTO_POLICY_REJECTED","reason":"Contenido no permitido."}"""
+                """{"title":"Profile photo rejected","status":422,"code":"PHOTO_POLICY_REJECTED"}"""
                     .toResponseBody("application/problem+json".toMediaType())
             )
         }
@@ -105,8 +155,19 @@ class ProfilePhotoViewModelTest {
         val state = vm.state.value
         assertTrue(state.isError)
         assertTrue(state.rejected)
-        assertTrue(state.message!!.contains("Contenido no permitido."))
-        assertNull(state.photoId)
+        assertEquals("La foto no cumple la politica de contenido. Elige otra imagen.", state.message)
+        assertArrayEquals(serverPhoto, state.photo!!.bytes)
+    }
+
+    @Test
+    fun removeClearsTheLocalCopyAfter204() {
+        api.get = { found() }
+        val vm = viewModel()
+        vm.remove()
+
+        assertEquals(1, api.deletes)
+        assertNull(vm.state.value.photo)
+        assertEquals("Foto de perfil eliminada.", vm.state.value.message)
     }
 
     @Test
@@ -120,7 +181,7 @@ class ProfilePhotoViewModelTest {
 
         vm.upload { throw IOException("sin acceso") }
         assertEquals(ProfilePhotoFailure.UnreadableImage.userMessage, vm.state.value.message)
-        assertEquals(0, api.calls)
+        assertEquals(0, api.puts)
     }
 
     @Test
@@ -129,30 +190,47 @@ class ProfilePhotoViewModelTest {
         val vm = viewModel()
         vm.upload(open(photo))
         vm.upload(open(photo))
+        vm.remove()
 
-        assertTrue(vm.state.value.uploading)
-        assertEquals(1, api.calls)
+        assertEquals(ProfilePhotoTask.UPLOADING, vm.state.value.task)
+        assertEquals(1, api.puts)
+        assertEquals(0, api.deletes)
         api.gate!!.complete(Unit)
     }
 
     @Test
-    fun accountChangeClearsThePhotoState() {
+    fun accountChangeDiscardsTheLocalCopyAndReloads() {
         val vm = viewModel()
         vm.upload(open(photo))
-        assertEquals("ph_1", vm.state.value.photoId)
+        assertTrue(vm.state.value.photo != null)
 
         session.beginSession(user("photo-b"))
 
         assertEquals(ProfilePhotoUiState(enabled = true), vm.state.value)
+        assertEquals(2, api.gets)
     }
 
     @Test
-    fun disabledBuildIgnoresUploads() {
+    fun logoutDiscardsTheLocalCopy() {
+        api.get = { found() }
+        val vm = viewModel()
+        assertTrue(vm.state.value.photo != null)
+
+        Mockito.`when`(tokenStore.read()).thenReturn(null)
+        session.clear()
+
+        assertNull(vm.state.value.photo)
+        assertNull(vm.state.value.message)
+    }
+
+    @Test
+    fun disabledBuildDoesNothing() {
         val vm = viewModel(enabled = false)
         vm.upload(open(photo))
+        vm.remove()
 
         assertFalse(vm.state.value.enabled)
         assertNull(vm.state.value.message)
-        assertEquals(0, api.calls)
+        assertEquals(0, api.puts + api.gets + api.deletes)
     }
 }
