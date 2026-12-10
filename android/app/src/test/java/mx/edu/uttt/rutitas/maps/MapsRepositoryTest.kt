@@ -69,7 +69,7 @@ class MapsRepositoryTest {
                     .addInterceptor(BackendRecurringSessionInterceptor(session, tokenStore))
                     .followRedirects(false)
                     .retryOnConnectionFailure(false)
-                    // 2 s: margen para runners de CI lentos; el caso NO_RESPONSE sigue terminando en Timeout.
+                    // Limite total de la llamada para el caso NO_RESPONSE (Timeout).
                     .callTimeout(2, TimeUnit.SECONDS)
                     .build()
             )
@@ -326,15 +326,23 @@ class MapsRepositoryTest {
         assertEquals(1, server.requestCount)
     }
 
+    // Timeout y desconexion se prueban por separado: en CI Linux, al compartir el servidor,
+    // el segundo request no se registro (CI #111/#112, expected 2 but was 1); hipotesis: interferencia con la conexion colgada.
+    // Cada caso conserva su asercion exacta: clasificacion correcta y un solo request (sin reintento).
     @Test
-    fun timeoutAndDisconnectionAreDistinctAndNotRetried() = runBlocking {
+    fun timeoutIsClassifiedAndNotRetried() = runBlocking {
         val repository = repository(MapsMode.REAL)
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
         assertEquals(MapsFailure.Timeout, reason(repository.search("Tula")))
+        assertEquals(1, server.requestCount)
+    }
 
+    @Test
+    fun disconnectionIsClassifiedAsNetworkAndNotRetried() = runBlocking {
+        val repository = repository(MapsMode.REAL)
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
         assertEquals(MapsFailure.Network, reason(repository.search("Tula")))
-        assertEquals(2, server.requestCount)
+        assertEquals(1, server.requestCount)
     }
 
     // Compuertas y sesion
