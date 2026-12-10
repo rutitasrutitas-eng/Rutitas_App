@@ -5,6 +5,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
@@ -151,8 +153,11 @@ class BackendRecurringAccountSwitchUiTest {
             compose.waitUntil(10_000) { vm.uiState.value.hasLoadedPublications || vm.uiState.value.errorMessage != null }
             assertTrue("A publications missing; error=${vm.uiState.value.errorMessage}; requests=${f.server.requestCount}", vm.uiState.value.publications.any { it.origin.name == "A_ROUTE_CANARY" })
             compose.onNodeWithText("A_ROUTE_CANARY", substring = true).assertExists()
-            compose.onNodeWithText("Ver proximas salidas").performClick()
-            compose.waitUntil(10_000) { !vm.uiState.value.loading && (vm.uiState.value.trips.isNotEmpty() || vm.uiState.value.errorMessage != null) }
+            // Sincronizacion: el boton solo se habilita cuando la VM no esta cargando.
+            // En el emulador de CI (#114) el clic podia llegar con el boton deshabilitado y se perdia.
+            compose.waitUntil(10_000) { !vm.uiState.value.loading }
+            compose.onNodeWithText("Ver proximas salidas").assertIsEnabled().performClick()
+            waitWithDiagnostics("A trips", vm, f) { !vm.uiState.value.loading && (vm.uiState.value.trips.isNotEmpty() || vm.uiState.value.errorMessage != null) }
             assertTrue("A trips missing; error=${vm.uiState.value.errorMessage}; requests=${f.server.requestCount}", vm.uiState.value.trips.any { it.serviceDate == "A_TRIP_CANARY" })
             vm.loadDriverBookings("trip-a")
             assertTrue(delayedBookingsStarted.await(5, TimeUnit.SECONDS))
@@ -177,6 +182,15 @@ class BackendRecurringAccountSwitchUiTest {
             releaseBookings.countDown()
             f.tokenStore.clear()
             f.server.shutdown()
+        }
+    }
+
+    private fun waitWithDiagnostics(step: String, vm: BackendRecurringTripsViewModel, f: Fixture, condition: () -> Boolean) {
+        try {
+            compose.waitUntil(10_000, condition)
+        } catch (e: ComposeTimeoutException) {
+            val st = vm.uiState.value
+            throw AssertionError("$step: timeout; loading=${st.loading}; trips=${st.trips.size}; error=${st.errorMessage}; selected=${st.selectedPublicationId}; requests=${f.server.requestCount}", e)
         }
     }
 
