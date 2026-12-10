@@ -8,9 +8,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import mx.edu.uttt.rutitas.network.BackendApiService
+import mx.edu.uttt.rutitas.BuildConfig
+import mx.edu.uttt.rutitas.data.BackendSessionState
+import mx.edu.uttt.rutitas.data.SecureTokenStore
 import mx.edu.uttt.rutitas.network.MapsCoordinateDto
 import mx.edu.uttt.rutitas.network.MapsDirectionsRequestDto
+import mx.edu.uttt.rutitas.network.MapsMockApiService
 import mx.edu.uttt.rutitas.network.MapsMockRepository
 import retrofit2.HttpException
 import java.io.IOException
@@ -25,10 +28,17 @@ data class BackendMapsMockUiState(
 
 @HiltViewModel
 class BackendMapsMockViewModel @Inject constructor(
-    api: BackendApiService
+    api: MapsMockApiService,
+    session: BackendSessionState,
+    tokenStore: SecureTokenStore
 ) : ViewModel() {
 
-    private val repository = MapsMockRepository(api)
+    private val repository = MapsMockRepository(
+        api = api,
+        session = session,
+        tokenStore = tokenStore,
+        enabled = BuildConfig.ENABLE_MAPS_MOCK
+    )
 
     private val _ui = MutableStateFlow(BackendMapsMockUiState())
 
@@ -83,7 +93,7 @@ class BackendMapsMockViewModel @Inject constructor(
             } catch (e: IOException) {
                 _ui.value = BackendMapsMockUiState(
                     operation = operation,
-                    error = "No se pudo conectar con Backend Testing."
+                    error = mx.edu.uttt.rutitas.network.BackendErrorHandler.from(e).message
                 )
 
             } catch (e: Exception) {

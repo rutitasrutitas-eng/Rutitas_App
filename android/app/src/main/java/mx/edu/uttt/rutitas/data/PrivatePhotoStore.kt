@@ -29,6 +29,12 @@ class PrivatePhotoStore @Inject constructor(@ApplicationContext private val cont
         val validKey = Regex("[A-Za-z0-9_-]{1,100}")
 
         val profileKeyPattern = Regex("""^profile_(-?\d+)$""")
+        val cameraTempName = Regex("""tmp_\d+\.jpg""")
+
+        /** Turnos de escritura (ANDROID-071.15): la operación más reciente gana. */
+        val writeTickets = java.util.concurrent.atomic.AtomicLong(0L)
+        /** Protegido por diskLock: último turno guardado o borrado por llave. */
+        val lastWriteTicket = mutableMapOf<String, Long>()
         val driverKeyPattern = Regex("""^user_(-?\d+)_[A-Za-z0-9_-]+$""")
     }
     private val dir: File get() = File(context.filesDir, "private_photos").apply { mkdirs() }
@@ -83,6 +89,24 @@ class PrivatePhotoStore @Inject constructor(@ApplicationContext private val cont
         }
     }
 
+    /**
+     * Borra un temporal de cámara (cache/photos/tmp_<número>.jpg) que no se va a guardar.
+     * No toca archivos fuera de esa carpeta, con otro nombre, ni Uri del selector de fotos.
+     */
+    fun discardTemporary(source: Any) {
+        if (source !is File) return
+        try {
+            val tempDir = File(context.cacheDir, "photos").canonicalFile
+            val file = source.canonicalFile
+            if (file.parentFile == tempDir && cameraTempName.matches(file.name)) file.delete()
+        } catch (_: java.io.IOException) {
+            // Sin ruta verificable no se borra nada.
+        }
+    }
+
+    /** Turno para una operación de guardado; tomarlo al iniciar la operación. */
+    fun newWriteTicket(): Long = writeTickets.incrementAndGet()
+
     fun accountPhotoVersion(userId: Long): Long = synchronized(diskLock) {
         readGuard(userId).version
     }
@@ -90,9 +114,13 @@ class PrivatePhotoStore @Inject constructor(@ApplicationContext private val cont
     fun save(
         key: String,
         source: Any,
-        expectedVersion: Long
+        expectedVersion: Long,
+        ticket: Long? = null
     ): File? = synchronized(diskLock) {
         if (!validKey.matches(key)) return@synchronized null
+        // Una operación más antigua nunca sobrescribe una foto guardada o borrada después.
+        val myTicket = ticket ?: writeTickets.incrementAndGet()
+        if ((lastWriteTicket[key] ?: 0L) > myTicket) return@synchronized null
         val ownerId = profileKeyPattern.matchEntire(key)?.groupValues?.get(1)?.toLongOrNull()
             ?: driverKeyPattern.matchEntire(key)?.groupValues?.get(1)?.toLongOrNull()
         if (ownerId != null) {
@@ -126,6 +154,7 @@ class PrivatePhotoStore @Inject constructor(@ApplicationContext private val cont
 
             atomic.finishWrite(stream)
             stream = null
+            lastWriteTicket[key] = myTicket
 
             if (source is File &&
                 source.canonicalPath != dest.canonicalPath) {
@@ -150,7 +179,7 @@ class PrivatePhotoStore @Inject constructor(@ApplicationContext private val cont
             "Version de fotos no disponible."
         }
         writeGuard(userId, PhotoGuard(current.version + 1L, true))
-        AtomicFile(File(dir, "profile_${userId}.jpg")).delete()
+        deleteAtomic(File(dir, "profile_${userId}.jpg"))
         deleteForUser(userId)
     }
 
@@ -177,7 +206,9 @@ class PrivatePhotoStore @Inject constructor(@ApplicationContext private val cont
 
     fun delete(key: String) = synchronized(diskLock) {
         if (validKey.matches(key)) {
-            AtomicFile(File(dir, "$key.jpg")).delete()
+            deleteAtomic(File(dir, "$key.jpg"))
+            // Un guardado iniciado antes del borrado no debe recrear la foto.
+            lastWriteTicket[key] = writeTickets.incrementAndGet()
         }
     }
 
@@ -198,13 +229,25 @@ class PrivatePhotoStore @Inject constructor(@ApplicationContext private val cont
             }
             ?.distinct()
             ?.forEach { baseName ->
-                AtomicFile(File(dir, baseName)).delete()
+                deleteAtomic(File(dir, baseName))
             }
     }
 
     /** Exclusivamente para reinicialización explícita de datos de prueba; NO usar en baja de cuenta. */
     fun deleteAll() = synchronized(diskLock) {
         dir.listFiles()?.forEach { it.delete() }
+    }
+
+    /**
+     * android.util.AtomicFile.delete() solo borra el archivo y su .bak antes de Android 11;
+     * desde Android 11 tambien borra el .new. Se borran los tres en todas las versiones
+     * para que una baja o un cambio de cuenta no deje copias temporales de fotos
+     * (hallazgo en Huawei STK-LX3, Android 10).
+     */
+    private fun deleteAtomic(base: File) {
+        AtomicFile(base).delete()
+        File(base.path + ".new").delete()
+        File(base.path + ".bak").delete()
     }
 
     private fun open(source: Any): InputStream? = when (source) {

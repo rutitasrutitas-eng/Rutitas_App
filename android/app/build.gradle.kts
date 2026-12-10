@@ -7,6 +7,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
     id("com.google.dagger.hilt.android")
+    id("org.cyclonedx.bom")
 }
 
 val localProps = Properties().apply {
@@ -21,6 +22,22 @@ val backendBaseUrl = System.getenv("RUTITAS_BACKEND_URL")
         "RUTITAS_BACKEND_URL",
         "https://example.invalid/api/v1/"
     )
+// URL HTTPS de Azure Testing para labAzureReads. Se define fuera de Git.
+val azureTestingBaseUrl = System.getenv("RUTITAS_TESTING_URL")
+    ?.takeIf { it.isNotBlank() }
+    ?: localProps.getProperty(
+        "RUTITAS_TESTING_URL",
+        "https://example.invalid/api/v1/"
+    )
+val labInt05RecurringHostBaseUrl = "http://10.0.2.2:8086/"
+val labInt05MapsHostBaseUrl = "http://10.0.2.2:8087/"
+
+require(
+    azureTestingBaseUrl.startsWith("https://") &&
+    azureTestingBaseUrl.endsWith("/api/v1/")
+) {
+    "RUTITAS_TESTING_URL debe usar HTTPS y terminar en /api/v1/"
+}
 
 require(
     backendBaseUrl.startsWith("https://") &&
@@ -32,8 +49,8 @@ require(
 val uploadStore = System.getenv("ANDROID_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
 val uploadPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
 val uploadAlias = System.getenv("ANDROID_KEY_ALIAS")?.takeIf { it.isNotBlank() }
-val keyPassword = System.getenv("ANDROID_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
-val canSignRelease = listOf(uploadStore, uploadPassword, uploadAlias, keyPassword).all { it != null }
+val uploadKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+val canSignRelease = listOf(uploadStore, uploadPassword, uploadAlias, uploadKeyPassword).all { it != null }
 
 
 android {
@@ -51,8 +68,22 @@ android {
 
         // Modo DEMO: todo funciona con datos locales (Room). Cambiar a false al tener backend.
         buildConfigField("boolean", "DEMO_MODE", "true")
+        buildConfigField("boolean", "RECURRING_READS_ENABLED", "false")
+        // ANDROID-071.21: pinning solo en laboratorio y solo con los dos pines de Seguridad.
+        buildConfigField("boolean", "CERT_PINNING_ENABLED", "false")
+        // Contratos preparados con acciones apagadas (Mark): borrar cuenta v0.4 y vehiculos 018.
+        buildConfigField("boolean", "ACCOUNT_DELETION_ENABLED", "false")
+        // Candado de solo lectura de red y de interfaz; solo se activa en labAzureReads.
+        buildConfigField("boolean", "LAB_READ_ONLY_GUARD", "false")
+        buildConfigField("boolean", "VEHICLE_READS_ENABLED", "false")
+        // ANDROID-071.22: registro de evidencia sin secretos para ventanas conectadas autorizadas.
+        buildConfigField("boolean", "CONNECTED_EVIDENCE_LOG", "false")
+        buildConfigField("boolean", "RECURRING_WRITES_ENABLED", "false")
         buildConfigField("boolean", "ALLOW_SYNTHETIC_REGISTRATION", "false")
         buildConfigField("String", "BACKEND_BASE_URL", "\"$backendBaseUrl\"")
+        buildConfigField("String", "RECURRING_BASE_URL", "\"$backendBaseUrl\"")
+        buildConfigField("String", "RECURRING_BACKEND_BASE_URL", "\"$backendBaseUrl\"")
+        buildConfigField("String", "MAPS_MOCK_BASE_URL", "\"$backendBaseUrl\"")
         buildConfigField("String", "BASE_URL", "\"https://example.invalid/api/\"")
         buildConfigField("String", "MAPS_API_KEY", "\"$mapsKey\"")
         manifestPlaceholders["MAPS_API_KEY"] = mapsKey.ifBlank { "NO_KEY_CONFIGURED" }
@@ -64,7 +95,7 @@ android {
                 storeFile = file(requireNotNull(uploadStore))
                 storePassword = requireNotNull(uploadPassword)
                 keyAlias = requireNotNull(uploadAlias)
-                keyPassword = requireNotNull(keyPassword)
+                keyPassword = requireNotNull(uploadKeyPassword)
             }
         }
     }
@@ -72,6 +103,8 @@ android {
         debug {
             // Ãšnicamente para la API local del emulador; nunca para el paquete Play.
             buildConfigField("String", "BASE_URL", "\"http://10.0.2.2:8080/api/\"")
+            // Cobertura JaCoCo de pruebas unitarias (solo debug; no afecta release).
+            enableUnitTestCoverage = true
         }
         create("labInt04") {
             initWith(getByName("debug"))
@@ -85,6 +118,16 @@ android {
                 "BACKEND_BASE_URL",
                 "\"http://10.0.2.2:8082/api/v1/\""
             )
+            buildConfigField(
+                "String",
+                "RECURRING_BASE_URL",
+                "\"http://10.0.2.2:8082/api/v1/\""
+            )
+            buildConfigField(
+                "String",
+                "RECURRING_BACKEND_BASE_URL",
+                "\"http://10.0.2.2:8082/api/v1/\""
+            )
         }
         create("labInt05") {
             initWith(getByName("labInt04"))
@@ -92,8 +135,77 @@ android {
             versionNameSuffix = "-int05"
             buildConfigField("boolean", "ENABLE_MAPS_MOCK", "true")
             buildConfigField("boolean", "ALLOW_SYNTHETIC_REGISTRATION", "true")
+            buildConfigField("boolean", "DRIVER_WRITES_ENABLED", "false")
+            buildConfigField("boolean", "RECURRING_WRITES_ENABLED", "false")
             isDebuggable = true
             buildConfigField("boolean", "DEMO_MODE", "false")
+            buildConfigField(
+                "String",
+                "MAPS_MOCK_BASE_URL",
+                "\"${labInt05MapsHostBaseUrl}api/v1/\""
+            )
+            buildConfigField(
+                "String",
+                "BACKEND_BASE_URL",
+                "\"http://10.0.2.2:8085/api/v1/\""
+            )
+            buildConfigField(
+                "String",
+                "RECURRING_BASE_URL",
+                "\"${labInt05RecurringHostBaseUrl}api/v1/\""
+            )
+            buildConfigField(
+                "String",
+                "RECURRING_BACKEND_BASE_URL",
+                "\"${labInt05RecurringHostBaseUrl}api/v1/\""
+            )
+            buildConfigField(
+                "String",
+                "RECURRING_HOST_BASE_URL",
+                "\"$labInt05RecurringHostBaseUrl\""
+            )
+        }
+        create("labRecurringGet") {
+            initWith(getByName("labInt05"))
+            applicationIdSuffix = ".recget"
+            versionNameSuffix = "-recget"
+            isDebuggable = true
+
+            buildConfigField("boolean", "DEMO_MODE", "false")
+            buildConfigField("boolean", "RECURRING_READS_ENABLED", "true")
+            buildConfigField("String", "BACKEND_BASE_URL", "\"http://10.0.2.2:8086/api/v1/\"")
+            buildConfigField("boolean", "DRIVER_WRITES_ENABLED", "false")
+            buildConfigField("boolean", "RECURRING_WRITES_ENABLED", "false")
+            buildConfigField("boolean", "ENABLE_MAPS_MOCK", "false")
+            buildConfigField("boolean", "ALLOW_SYNTHETIC_REGISTRATION", "false")
+        }
+        // Solo lecturas autenticadas contra Azure Testing. Sin escrituras, Maps Mock ni DEMO.
+        create("labAzureReads") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".azreads"
+            versionNameSuffix = "-azreads"
+            isDebuggable = true
+            buildConfigField("boolean", "DEMO_MODE", "false")
+            buildConfigField("boolean", "RECURRING_READS_ENABLED", "true")
+            buildConfigField("boolean", "DRIVER_WRITES_ENABLED", "false")
+            buildConfigField("boolean", "RECURRING_WRITES_ENABLED", "false")
+            buildConfigField("boolean", "ENABLE_MAPS_MOCK", "false")
+            buildConfigField("boolean", "ALLOW_SYNTHETIC_REGISTRATION", "false")
+            buildConfigField("String", "BACKEND_BASE_URL", "\"$azureTestingBaseUrl\"")
+            buildConfigField("String", "RECURRING_BASE_URL", "\"$azureTestingBaseUrl\"")
+            buildConfigField("String", "RECURRING_BACKEND_BASE_URL", "\"$azureTestingBaseUrl\"")
+            buildConfigField("String", "MAPS_MOCK_BASE_URL", "\"$azureTestingBaseUrl\"")
+            buildConfigField("boolean", "CONNECTED_EVIDENCE_LOG", "true")
+            buildConfigField("boolean", "LAB_READ_ONLY_GUARD", "true")
+        }
+        create("labMapsQa") {
+            initWith(getByName("labInt05"))
+            applicationIdSuffix = ".mapsqa"
+            versionNameSuffix = "-mapsqa"
+            isDebuggable = true
+            buildConfigField("boolean", "DEMO_MODE", "false")
+            buildConfigField("boolean", "ENABLE_MAPS_MOCK", "true")
+            buildConfigField("boolean", "ALLOW_SYNTHETIC_REGISTRATION", "false")
             buildConfigField(
                 "String",
                 "BACKEND_BASE_URL",
@@ -101,7 +213,8 @@ android {
             )
         }
         release {
-            isMinifyEnabled = false
+            // R8 reduce y ofusca el codigo; las reglas protegen los modelos que lee Gson.
+            isMinifyEnabled = true
             isDebuggable = false
             buildConfigField("boolean", "DEMO_MODE", "false")
             buildConfigField("boolean", "ENABLE_MAPS_MOCK", "false")
@@ -133,6 +246,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.core:core-splashscreen:1.0.1")
@@ -170,11 +284,18 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.mockito:mockito-core:5.14.2")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    testImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:core:1.6.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation(platform(composeBom))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
     androidTestImplementation("androidx.room:room-testing:2.6.1")
+    androidTestImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    // TLS local solo para pruebas: el MockWebServer habla HTTPS como produccion, sin depender de cleartext.
+    androidTestImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")
 }
 
 // ANDROID-RELEASE-V2-CONNECTED-001
@@ -236,6 +357,46 @@ val verifyConnectedRelease by tasks.registering {
     }
 }
 
+// Impide generar un AAB Release sin la firma de subida.
+// No aplica a Debug, laboratorios, pruebas ni Lint.
+val uploadStoreFile = uploadStore?.let { file(it) }
+val verifyReleaseSigning by tasks.registering {
+    group = "verification"
+    description = "Bloquea el AAB Release sin clave de subida configurada."
+
+    doLast {
+        if (!canSignRelease) {
+            throw org.gradle.api.GradleException(
+                "Release bloqueado: faltan variables de firma ANDROID_KEYSTORE_FILE, " +
+                    "ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS o ANDROID_KEY_PASSWORD."
+            )
+        }
+        if (uploadStoreFile?.isFile != true) {
+            throw org.gradle.api.GradleException(
+                "Release bloqueado: ANDROID_KEYSTORE_FILE no apunta a un archivo existente."
+            )
+        }
+        if (
+            uploadStoreFile.name.equals("debug.keystore", ignoreCase = true) ||
+            uploadAlias.equals("androiddebugkey", ignoreCase = true)
+        ) {
+            throw org.gradle.api.GradleException(
+                "Release bloqueado: no se admite la firma de desarrollo."
+            )
+        }
+
+        logger.lifecycle("Release signing configuration: PASS")
+    }
+}
+
+tasks.matching {
+    it.name == "bundleRelease" ||
+        it.name == "packageReleaseBundle" ||
+        it.name == "signReleaseBundle"
+}.configureEach {
+    dependsOn(verifyReleaseSigning)
+}
+
 tasks.matching {
     it.name == "bundleRelease" ||
         it.name == "assembleRelease" ||
@@ -243,4 +404,14 @@ tasks.matching {
         it.name == "signReleaseBundle"
 }.configureEach {
     dependsOn(verifyConnectedRelease)
+}
+
+// SBOM CycloneDX del AAB de Release (ANDROID-071.17): solo las dependencias que viajan
+// dentro de la app de Release; las de pruebas quedan fuera.
+tasks.named<org.cyclonedx.gradle.CyclonedxDirectTask>("cyclonedxDirectBom") {
+    includeConfigs = listOf("releaseRuntimeClasspath")
+    skipConfigs = listOf("(?i).*test.*")
+    projectType = org.cyclonedx.model.Component.Type.APPLICATION
+    jsonOutput = layout.buildDirectory.file("reports/sbom/rutitas-release-bom.json")
+    xmlOutput.convention(null as org.gradle.api.file.RegularFile?)
 }

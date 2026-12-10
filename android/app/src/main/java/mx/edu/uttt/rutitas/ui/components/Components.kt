@@ -1,6 +1,5 @@
 package mx.edu.uttt.rutitas.ui.components
 
-import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -10,6 +9,12 @@ import java.io.File
 import kotlinx.coroutines.delay
 import mx.edu.uttt.rutitas.model.RideRequest
 import mx.edu.uttt.rutitas.utils.TimeUtils
+import android.content.ActivityNotFoundException
+import android.net.Uri
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import mx.edu.uttt.rutitas.data.PhotoSessionGate
+import mx.edu.uttt.rutitas.data.SessionOwner
 import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -39,7 +44,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import mx.edu.uttt.rutitas.model.Route
 import mx.edu.uttt.rutitas.model.RouteStatus
@@ -311,43 +315,142 @@ fun PhotoBox(photo: Any?, label: String, icon: ImageVector, modifier: Modifier =
     }
 }
 
-class PhotoActions(val take: () -> Unit, val pick: () -> Unit)
+/**
+ * Acciones de foto. [canTake] es falso cuando el dispositivo no tiene cámara;
+ * la galería ([pick]) siempre está disponible.
+ */
+class PhotoActions(val take: () -> Unit, val pick: () -> Unit, val canTake: Boolean = true)
+
+/** Guarda la operación pendiente al recrear la Activity; valida el temporal al restaurar. */
+private fun photoTrackerSaver(tempDir: File) = listSaver<PhotoRequestTracker, Any>(
+    save = { it.snapshot() },
+    restore = { PhotoRequestTracker.restore(it, tempDir) }
+)
 
 /**
- * Tomar foto a resolución completa (pide permiso de cámara; el archivo temporal queda en una carpeta
- * privada de la app) o elegir de la galería. onPhoto recibe un File (cámara) o un Uri (galería).
+ * Tomar foto con la app de cámara del sistema o elegir una imagen con el selector de fotos.
+ *
+ * - Sin android.permission.CAMERA (mínimo privilegio): TakePicture usa la cámara del sistema.
+ * - El temporal queda en cache/photos/tmp_<número>.jpg y se comparte solo por FileProvider.
+ * - ANDROID-071.15: cada operación queda ligada a la sesión que la inició ([gate]):
+ *   cuenta, generación e instancia de proceso. Si al volver ya no es la misma sesión,
+ *   el resultado se descarta, no se llama a [onPhoto] y se borra el temporal.
+ * - Una sola operación a la vez en toda la app. Un resultado sin operación pendiente o
+ *   de otro tipo no libera el candado ni toca la operación en curso.
+ * - Solo se borran temporales propios de cache/photos; la limpieza de huérfanos nunca
+ *   toca temporales recientes que podrían estar guardándose.
+ * - [onPhoto] recibe un File (cámara) o un Uri (galería) y la sesión dueña, que debe
+ *   llegar hasta el guardado.
  */
 @Composable
-fun rememberPhotoActions(onPhoto: (Any) -> Unit): PhotoActions {
+fun rememberPhotoActions(
+    gate: PhotoSessionGate,
+    onPhoto: (photo: Any, owner: SessionOwner) -> Unit
+): PhotoActions {
     val context = LocalContext.current
     val current by rememberUpdatedState(onPhoto)
-    var pending by remember { mutableStateOf<File?>(null) }
+    val currentGate by rememberUpdatedState(gate)
+    val photosDir = remember { File(context.cacheDir, "photos") }
+    val tracker = rememberSaveable(saver = photoTrackerSaver(photosDir)) { PhotoRequestTracker() }
+    val token = remember { Any() }
+    val hasCamera = remember {
+        context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
+    }
+    DisposableEffect(token) {
+        // Operación restaurada tras recrear la Activity: debe volver a ser la única dueña
+        // del candado; si no se puede verificar, se descarta de forma segura.
+        if (tracker.pending != null && !PhotoLaunchLock.tryAcquire(token)) {
+            PhotoTempFiles.deleteIfCameraTemp(tracker.abort(), photosDir)
+        }
+        onDispose { PhotoLaunchLock.release(token) }
+    }
+
+    fun notify(message: String) = Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+
+    fun finish(kind: PhotoSourceKind, delivered: Boolean, nonEmpty: Boolean, uri: Uri?) {
+        val decision = tracker.complete(kind, delivered, nonEmpty) { currentGate.isCurrent(it) }
+        // Solo la decisión que cerró la operación propia libera el candado.
+        if (decision.consumedPending) PhotoLaunchLock.release(token)
+        when (decision) {
+            is PhotoDecision.Deliver -> {
+                val photo: Any? = decision.tempPath?.let(::File) ?: uri
+                if (photo != null) current(photo, decision.owner)
+            }
+            is PhotoDecision.Discard -> {
+                PhotoTempFiles.deleteIfCameraTemp(decision.tempPath, photosDir)
+                if (decision.reason == PhotoDecision.Reason.SESSION_CHANGED) {
+                    notify("La sesión cambió; esa foto no se guardó.")
+                }
+            }
+        }
+    }
+
     val takeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        val f = pending
-        pending = null
-        if (ok && f != null) current(f) else f?.delete()
+        val path = tracker.pending?.takeIf { it.kind == PhotoSourceKind.CAMERA }?.tempPath
+        val nonEmpty = path != null && File(path).length() > 0L
+        finish(PhotoSourceKind.CAMERA, ok, nonEmpty, null)
     }
     val pickLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) current(uri)
+        finish(PhotoSourceKind.PICKER, uri != null, true, uri)
     }
+
+    /** Reserva la única operación permitida; devuelve la sesión dueña o null. */
+    fun reserve(): SessionOwner? {
+        val owner = currentGate.owner()
+        if (owner == null) {
+            notify("Inicia sesión para agregar fotos.")
+            return null
+        }
+        if (tracker.pending != null || !PhotoLaunchLock.tryAcquire(token)) {
+            notify("Ya hay una foto en proceso. Termínala antes de iniciar otra.")
+            return null
+        }
+        return owner
+    }
+
     fun launchCamera() {
-        val dir = File(context.cacheDir, "photos").apply { mkdirs() }
-        val file = File(dir, "tmp_${System.nanoTime()}.jpg")
-        pending = file
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        takeLauncher.launch(uri)
+        if (!hasCamera) {
+            notify("Este dispositivo no tiene cámara. Usa «Elegir imagen».")
+            return
+        }
+        val owner = reserve() ?: return
+        var file: File? = null
+        try {
+            PhotoTempFiles.deleteStale(photosDir, System.currentTimeMillis())
+            photosDir.mkdirs()
+            val temp = File(photosDir, PhotoTempFiles.newName(System.nanoTime()))
+            file = temp
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", temp)
+            tracker.begin(PhotoSourceKind.CAMERA, owner, temp.absolutePath)
+            takeLauncher.launch(uri)
+        } catch (e: Exception) {
+            tracker.abort()
+            PhotoTempFiles.deleteIfCameraTemp(file?.absolutePath, photosDir)
+            PhotoLaunchLock.release(token)
+            notify(
+                if (e is ActivityNotFoundException) "No hay una app de cámara disponible. Usa «Elegir imagen»."
+                else "No se pudo abrir la cámara. Usa «Elegir imagen»."
+            )
+        }
     }
-    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) launchCamera()
-        else Toast.makeText(context, "Permiso de cámara rechazado. Usa «Elegir imagen».", Toast.LENGTH_LONG).show()
+
+    fun launchPicker() {
+        val owner = reserve() ?: return
+        try {
+            tracker.begin(PhotoSourceKind.PICKER, owner, null)
+            pickLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        } catch (_: Exception) {
+            tracker.abort()
+            PhotoLaunchLock.release(token)
+            notify("No se pudo abrir el selector de fotos.")
+        }
     }
-    return remember {
+
+    return remember(hasCamera, tracker) {
         PhotoActions(
-            take = {
-                val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-                if (granted) launchCamera() else permLauncher.launch(Manifest.permission.CAMERA)
-            },
-            pick = { pickLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+            take = { launchCamera() },
+            pick = { launchPicker() },
+            canTake = hasCamera
         )
     }
 }

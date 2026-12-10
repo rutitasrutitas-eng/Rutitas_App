@@ -19,12 +19,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v4
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-provider: basic
       - name: Validar Backend HTTPS de Release
@@ -75,11 +75,22 @@ jobs:
           ./gradlew --no-daemon lintRelease testDebugUnitTest bundleRelease
           test -s app/build/outputs/bundle/release/app-release.aab
           echo 'AAB generado y firmado con upload key. NO se subió a Google Play.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Generar SBOM CycloneDX del AAB
+        env:
+          RUTITAS_BACKEND_URL: ${{ vars.RUTITAS_BACKEND_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon :app:cyclonedxDirectBom
+          test -s app/build/reports/sbom/rutitas-release-bom.json
+          echo 'SBOM CycloneDX generado con las dependencias de ejecucion de Release.' >> "$GITHUB_STEP_SUMMARY"
       - name: Entregar AAB
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: rutitas-aab-firmado-revision
-          path: android/app/build/outputs/bundle/release/*.aab
+          path: |
+            android/app/build/outputs/bundle/release/*.aab
+            android/app/build/reports/sbom/rutitas-release-bom.json
           if-no-files-found: error
           retention-days: 7
       - name: Eliminar llave temporal

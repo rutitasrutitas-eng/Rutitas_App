@@ -95,7 +95,7 @@ class BackendSessionFailureTest {
     @Test
     fun logout503ClearsLocalSession() = runBlocking {
         store.save("token-A", 3600L)
-        session.setUser(testUser)
+        session.beginSession(testUser)
 
         var received503 = false
 

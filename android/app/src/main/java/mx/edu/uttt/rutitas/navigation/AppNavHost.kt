@@ -88,8 +88,25 @@ fun AppNavHost() {
         }
         composable("backend_routes") {
             mx.edu.uttt.rutitas.ui.screens.BackendRoutesScreen(
-                onBack = { nav.popBackStack() }
+                onBack = { nav.popBackStack() },
+                onOpenBooking = { nav.navigate("backend_booking_prepare") },
+                onOpenRecurring = { nav.navigate("backend_recurring_trips") }
             )
+        }
+        if (!mx.edu.uttt.rutitas.utils.AppConfig.DEMO_MODE) {
+            composable("backend_recurring_trips") {
+                BackendRecurringTripsScreen(
+                    onBack = { nav.popBackStack() }
+                )
+            }
+            composable("backend_my_bookings") {
+                BackendMyBookingsScreen(onBack = { nav.popBackStack() })
+            }
+        }
+        if (mx.edu.uttt.rutitas.BuildConfig.DEBUG && !mx.edu.uttt.rutitas.utils.AppConfig.DEMO_MODE) {
+            composable("backend_booking_prepare") {
+                BackendBookingScreen(onBack = { nav.popBackStack() })
+            }
         }
         if (mx.edu.uttt.rutitas.BuildConfig.ENABLE_MAPS_MOCK) {
             composable("backend_maps_mock") {
@@ -107,6 +124,7 @@ fun AppNavHost() {
             BackendHomeScreen(
                 onOpenProfile = { nav.navigate("backend_profile") },
                 onOpenRoutes = { nav.navigate("backend_routes") },
+                onOpenBookings = { nav.navigate("backend_my_bookings") },
                 onOpenMaps = { nav.navigate("backend_maps_mock") },
                 onLoggedOut = {
                     nav.navigate(Routes.LOGIN) {

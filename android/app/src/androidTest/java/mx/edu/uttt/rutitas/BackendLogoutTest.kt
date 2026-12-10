@@ -54,7 +54,7 @@ class BackendLogoutTest {
         store.clear()
 
         store.save("token-A", 3600L)
-        session.setUser(user("A"))
+        session.beginSession(user("A"))
     }
 
     @After
@@ -92,7 +92,7 @@ class BackendLogoutTest {
                 if (switchAccount) {
                     synchronized(store) {
                         store.save("token-B", 3600L)
-                        session.setUser(user("B"))
+                        session.beginSession(user("B"))
                     }
 
                     assertEquals(
@@ -178,7 +178,7 @@ class BackendLogoutTest {
 
             synchronized(store) {
                 store.save("token-B", 3600L)
-                session.setUser(user("B"))
+                session.beginSession(user("B"))
             }
 
             releaseResponse.countDown()

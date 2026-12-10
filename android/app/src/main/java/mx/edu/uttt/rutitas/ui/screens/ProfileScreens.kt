@@ -60,7 +60,7 @@ fun ProfileScreen(
     val stats by vm.passengerStats.collectAsStateWithLifecycle()
     val trips by vm.finishedTrips.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val actions = rememberPhotoActions { vm.setPhoto(it) }
+    val actions = rememberPhotoActions(vm.photoGate) { photo, owner -> vm.setPhoto(photo, owner) }
     var showDelete by remember { mutableStateOf(false) }
     val user = s.user
     Scaffold(containerColor = MaterialTheme.colorScheme.background, bottomBar = { PassengerBar(Routes.PROFILE, onTab) }) { pad ->
@@ -182,7 +182,7 @@ private fun ProfileRow(icon: ImageVector, label: String, onClick: () -> Unit) {
 fun EditProfileScreen(onBack: () -> Unit, vm: ProfileViewModel = hiltViewModel()) {
     val s by vm.session.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val actions = rememberPhotoActions { vm.setPhoto(it) }
+    val actions = rememberPhotoActions(vm.photoGate) { photo, owner -> vm.setPhoto(photo, owner) }
     val user = s.user
     var name by rememberSaveable { mutableStateOf(user?.name.orEmpty()) }
     var email by rememberSaveable { mutableStateOf(user?.email.orEmpty()) }

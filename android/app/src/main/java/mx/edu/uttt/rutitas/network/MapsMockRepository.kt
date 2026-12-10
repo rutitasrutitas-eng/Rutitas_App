@@ -1,5 +1,10 @@
 package mx.edu.uttt.rutitas.network
 
+import mx.edu.uttt.rutitas.BuildConfig
+import mx.edu.uttt.rutitas.data.BackendSessionBinding
+import mx.edu.uttt.rutitas.data.BackendSessionState
+import mx.edu.uttt.rutitas.data.SecureTokenStore
+
 /**
  * Integracion experimental MAPS-001 Mock.
  *
@@ -8,8 +13,28 @@ package mx.edu.uttt.rutitas.network
  * La autenticacion sigue a cargo del cliente Backend existente.
  */
 class MapsMockRepository(
-    private val api: BackendApiService
+    private val api: MapsMockApiService,
+    private val session: BackendSessionState,
+    private val tokenStore: SecureTokenStore,
+    private val enabled: Boolean = BuildConfig.DEBUG && BuildConfig.ENABLE_MAPS_MOCK
 ) {
+
+    private fun binding(): BackendSessionBinding {
+        check(enabled && BuildConfig.DEBUG && !BuildConfig.DEMO_MODE) {
+            "Maps Mock solo esta disponible en variantes de laboratorio."
+        }
+        val binding = session.bind(tokenStore.read())
+        check(session.isCurrent(binding) && binding.matchesToken(tokenStore.read())) {
+            "Se requiere una sesion Backend vigente."
+        }
+        return binding
+    }
+
+    private fun requireCurrent(binding: BackendSessionBinding) {
+        check(session.isCurrent(binding) && binding.matchesToken(tokenStore.read())) {
+            "La sesion cambio durante la consulta Maps."
+        }
+    }
 
     suspend fun search(
         query: String,
@@ -27,13 +52,17 @@ class MapsMockRepository(
             longitude = longitude
         )
 
-        val response = api.mapsSearch(
+        val binding = binding()
+        val response = api.search(
+            authorization = binding.authorizationHeader(),
+            binding = binding,
             query = query,
             limit = limit,
             countryCode = countryCode,
             latitude = latitude,
             longitude = longitude
         )
+        requireCurrent(binding)
 
         require(response.provider == "mock") {
             "Unexpected Maps provider"
@@ -54,10 +83,14 @@ class MapsMockRepository(
             countryCode = countryCode
         )
 
-        val response = api.mapsGeocode(
+        val binding = binding()
+        val response = api.geocode(
+            authorization = binding.authorizationHeader(),
+            binding = binding,
             address = address,
             countryCode = countryCode
         )
+        requireCurrent(binding)
 
         validatePlace(response)
 
@@ -73,10 +106,14 @@ class MapsMockRepository(
             MapsCoordinateDto(latitude, longitude)
         )
 
-        val response = api.mapsReverseGeocode(
+        val binding = binding()
+        val response = api.reverseGeocode(
+            authorization = binding.authorizationHeader(),
+            binding = binding,
             latitude = latitude,
             longitude = longitude
         )
+        requireCurrent(binding)
 
         validatePlace(response)
 
@@ -89,7 +126,13 @@ class MapsMockRepository(
 
         MapsMockValidator.directions(request)
 
-        val response = api.mapsDirections(request)
+        val binding = binding()
+        val response = api.directions(
+            authorization = binding.authorizationHeader(),
+            binding = binding,
+            request = request
+        )
+        requireCurrent(binding)
 
         require(response.provider == "mock") {
             "Unexpected Maps provider"

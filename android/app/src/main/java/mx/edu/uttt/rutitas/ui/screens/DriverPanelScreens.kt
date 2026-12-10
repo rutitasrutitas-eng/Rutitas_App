@@ -724,7 +724,7 @@ fun DriverProfileScreen(
     val s by vm.session.collectAsStateWithLifecycle()
     val incidents by vm.incidents.collectAsStateWithLifecycle()
     val stats by vm.driverStats.collectAsStateWithLifecycle()
-    val actions = rememberPhotoActions { profileVm.setPhoto(it) }
+    val actions = rememberPhotoActions(profileVm.photoGate) { photo, owner -> profileVm.setPhoto(photo, owner) }
     val context = LocalContext.current
     var showDelete by remember { mutableStateOf(false) }
     Scaffold(containerColor = MaterialTheme.colorScheme.background, bottomBar = { DriverBar(Routes.DRIVER_PROFILE, onTab) }) { pad ->

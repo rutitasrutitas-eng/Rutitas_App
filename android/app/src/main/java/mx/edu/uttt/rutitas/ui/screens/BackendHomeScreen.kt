@@ -13,6 +13,7 @@ import mx.edu.uttt.rutitas.viewmodel.BackendHomeViewModel
 @Composable
 fun BackendHomeScreen(
     onOpenRoutes: () -> Unit,
+    onOpenBookings: () -> Unit,
     onOpenMaps: () -> Unit,
     onOpenProfile: () -> Unit,
     onLoggedOut: () -> Unit,
@@ -63,6 +64,13 @@ fun BackendHomeScreen(
                     Text("Consultar rutas Backend")
                 }
 
+                OutlinedButton(
+                    onClick = onOpenBookings,
+                    enabled = !ui.loading
+                ) {
+                    Text("Mis reservaciones")
+                }
+
                 if (mx.edu.uttt.rutitas.BuildConfig.ENABLE_MAPS_MOCK) {
                     OutlinedButton(
                         onClick = onOpenMaps,
@@ -76,7 +84,7 @@ fun BackendHomeScreen(
             }
 
             Text(
-                "Las reservas y funciones de conductor aun no estan disponibles en este modo.",
+                "Las escrituras recurrentes siguen deshabilitadas; las consultas dependen de la disponibilidad de Testing.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 

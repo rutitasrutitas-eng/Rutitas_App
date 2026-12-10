@@ -5,19 +5,25 @@ data class RegisterRequestDto(
     val password: String,
     val displayName: String,
     val phone: String? = null
-)
+) {
+    override fun toString(): String = "RegisterRequestDto([redacted])"
+}
 
 data class LoginRequestDto(
     val email: String,
     val password: String
-)
+) {
+    override fun toString(): String = "LoginRequestDto([redacted])"
+}
 
 data class LoginResponseDto(
     val accessToken: String,
     val tokenType: String,
     val expiresIn: Long,
     val user: BackendUserDto
-)
+) {
+    override fun toString(): String = "LoginResponseDto([redacted])"
+}
 
 data class BackendUserDto(
     val id: String,

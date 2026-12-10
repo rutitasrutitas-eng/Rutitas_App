@@ -57,7 +57,7 @@ class BackendProfileViewModelTest {
         }
 
         val session = BackendSessionState()
-        session.setUser(profile)
+        session.beginSession(profile)
 
         val viewModel = BackendProfileViewModel(
             repository,
@@ -98,7 +98,7 @@ class BackendProfileViewModelTest {
         }
 
         val session = BackendSessionState()
-        session.setUser(initial)
+        session.beginSession(initial)
 
         val viewModel = BackendProfileViewModel(
             repository,

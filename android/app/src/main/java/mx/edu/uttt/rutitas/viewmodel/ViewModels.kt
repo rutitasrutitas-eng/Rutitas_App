@@ -1,5 +1,8 @@
 package mx.edu.uttt.rutitas.viewmodel
 
+import mx.edu.uttt.rutitas.data.PhotoSessionGate
+import mx.edu.uttt.rutitas.data.SessionOwner
+
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -69,7 +72,9 @@ class AuthViewModel @Inject constructor(
                     throw e
                 } catch (e: Exception) {
                     _ui.value = AuthUiState(
-                        error = "No fue posible iniciar sesion. Verifica tus datos y conexion."
+                        error = mx.edu.uttt.rutitas.network.BackendErrorHandler.from(e).let {
+                            if (it.statusCode == 400 || it.statusCode == 401) "Correo o contraseña incorrectos." else it.message
+                        }
                     )
                 }
             }
@@ -108,7 +113,7 @@ class AuthViewModel @Inject constructor(
                     throw e
                 } catch (e: Exception) {
                     _ui.value = AuthUiState(
-                        error = "No fue posible crear la cuenta. Verifica tus datos y conexion."
+                        error = mx.edu.uttt.rutitas.network.BackendErrorHandler.from(e).message
                     )
                 }
             }
@@ -253,7 +258,10 @@ class ProfileViewModel @Inject constructor(
         }
     }
 
-    fun setPhoto(source: Any) { viewModelScope.launch { auth.setProfilePhoto(source) } }
+    /** Sesión con la que la UI liga cada captura o selección de foto. */
+    val photoGate: PhotoSessionGate get() = sm
+
+    fun setPhoto(source: Any, owner: SessionOwner) { viewModelScope.launch { auth.setProfilePhoto(source, owner) } }
     fun removePhoto() = auth.removeProfilePhoto()
 
     fun updateProfile(
@@ -292,18 +300,21 @@ class ReviewsViewModel @Inject constructor(
 @HiltViewModel
 class DriverOnboardingViewModel @Inject constructor(
     private val repo: DriverRepository,
-    sessionManager: SessionManager
+    private val sessionManager: SessionManager
 ) : ViewModel() {
     val session: StateFlow<Session> = sessionManager.state
+
+    /** Sesión con la que la UI liga cada captura o selección de foto. */
+    val photoGate: PhotoSessionGate get() = sessionManager
     val photos: StateFlow<Map<String, File>> = repo.photos.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap()
     )
 
     fun start() = repo.startOnboarding()
-    fun setPhoto(key: String, photo: Any) { viewModelScope.launch { repo.setPhoto(key, photo) } }
+    fun setPhoto(key: String, photo: Any, owner: SessionOwner) { viewModelScope.launch { repo.setPhoto(key, photo, owner) } }
     fun removePhoto(key: String) = repo.removePhoto(key)
     fun saveVehicle(v: Vehicle) = repo.saveVehicle(v)
-    fun setDoc(kind: DocKind, photo: Any?) { viewModelScope.launch { repo.setDoc(kind, photo) } }
+    fun setDoc(kind: DocKind, photo: Any?, owner: SessionOwner) { viewModelScope.launch { repo.setDoc(kind, photo, owner) } }
     fun completeAllDocs() = repo.completeAllDocs()
     fun submit() = repo.submitForReview()
     fun approve() { viewModelScope.launch { repo.approve() } }

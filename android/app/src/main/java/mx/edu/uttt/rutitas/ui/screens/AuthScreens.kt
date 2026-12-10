@@ -75,9 +75,12 @@ fun LoginScreen(
                 Text("Usar cuenta demo (demo@rutitas.com)")
             }
             }
+            // Variante de solo lectura: sin acceso al registro de cuentas.
+            if (!mx.edu.uttt.rutitas.BuildConfig.LAB_READ_ONLY_GUARD) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("¿No tienes cuenta?", color = RColors.Muted)
                 TextButton(onClick = onRegister) { Text("Crear cuenta") }
+            }
             }
         }
     }
