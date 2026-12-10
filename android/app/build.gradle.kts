@@ -289,6 +289,8 @@ dependencies {
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
     androidTestImplementation("androidx.room:room-testing:2.6.1")
     androidTestImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    // TLS local solo para pruebas: el MockWebServer habla HTTPS como produccion, sin depender de cleartext.
+    androidTestImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")
 }
 
 // ANDROID-RELEASE-V2-CONNECTED-001

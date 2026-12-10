@@ -90,6 +90,7 @@ class EndpointScreensUiTest {
         )
         return MockWebServer().apply {
             this.dispatcher = dispatcher
+            useHttps(LocalTestTls.serverSocketFactory(), false)
             start()
             server = this
         }
@@ -97,6 +98,7 @@ class EndpointScreensUiTest {
 
     private fun client(timeoutSeconds: Long = 15) = OkHttpClient.Builder()
         .callTimeout(timeoutSeconds, TimeUnit.SECONDS)
+        .sslSocketFactory(LocalTestTls.clientSocketFactory(), LocalTestTls.trustManager)
         .followRedirects(false)
         .followSslRedirects(false)
         .retryOnConnectionFailure(false)

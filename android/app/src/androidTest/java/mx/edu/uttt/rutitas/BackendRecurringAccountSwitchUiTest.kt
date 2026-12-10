@@ -65,10 +65,12 @@ class BackendRecurringAccountSwitchUiTest {
         val session = BackendSessionState().apply { beginSession(user("account-a")) }
         val server = MockWebServer().apply {
             this.dispatcher = dispatcher
+            useHttps(LocalTestTls.serverSocketFactory(), false)
             start()
         }
         val client = OkHttpClient.Builder()
             .callTimeout(15, TimeUnit.SECONDS)
+            .sslSocketFactory(LocalTestTls.clientSocketFactory(), LocalTestTls.trustManager)
             .followRedirects(false)
             .followSslRedirects(false)
             .retryOnConnectionFailure(false)
