@@ -11,12 +11,20 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import mx.edu.uttt.rutitas.repository.PhoneAction
+import mx.edu.uttt.rutitas.viewmodel.AccountDeletionUiState
+import mx.edu.uttt.rutitas.viewmodel.AccountDeletionViewModel
 import mx.edu.uttt.rutitas.viewmodel.BackendProfileViewModel
 
 @Composable
 fun BackendProfileScreen(
     onBack: () -> Unit,
-    vm: BackendProfileViewModel = hiltViewModel()
+    onAccountDeleted: () -> Unit = {},
+    vm: BackendProfileViewModel = hiltViewModel(),
+    // DELETE-001 V2: false en todas las variantes (ACCOUNT_DELETION_ENABLED) y nunca en solo lectura.
+    // Las pruebas de pantalla lo activan solo dentro de la prueba, con servidor simulado.
+    accountDeletionEnabled: Boolean = mx.edu.uttt.rutitas.BuildConfig.ACCOUNT_DELETION_ENABLED &&
+        !mx.edu.uttt.rutitas.BuildConfig.LAB_READ_ONLY_GUARD,
+    deletionVm: AccountDeletionViewModel? = if (accountDeletionEnabled) hiltViewModel() else null
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val user by vm.user.collectAsStateWithLifecycle()
@@ -124,6 +132,27 @@ fun BackendProfileScreen(
             if (ui.error != null && user != null) {
                 TextButton(onClick = vm::refresh) {
                     Text("Reintentar consulta")
+                }
+            }
+
+            // DELETE-001 V2: solo con la bandera activa y nunca en la variante de solo lectura.
+            // DELETE-ANDROID-OBS-02: al cerrar la sesion, user pasa a null; el resultado
+            // ("Cuenta eliminada" o "Sesion cerrada") debe seguir visible hasta que el usuario
+            // acepte y la app regrese al login.
+            if (accountDeletionEnabled && deletionVm != null) {
+                val deletionState by deletionVm.state.collectAsStateWithLifecycle()
+                val resultPending = deletionState is AccountDeletionUiState.Processing ||
+                    deletionState is AccountDeletionUiState.Deleted ||
+                    deletionState is AccountDeletionUiState.SessionEnded
+                if (user != null || resultPending) {
+                    mx.edu.uttt.rutitas.ui.components.AccountDeletionSection(
+                        state = deletionState,
+                        onRequest = deletionVm::requestDeletion,
+                        onCancel = deletionVm::cancel,
+                        onConfirm = deletionVm::confirm,
+                        onDismissError = deletionVm::dismissError,
+                        onFinished = onAccountDeleted
+                    )
                 }
             }
         }

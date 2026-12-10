@@ -362,4 +362,24 @@ class BackendBookingIntentStore @Inject constructor(
 
         persist(current.copy(state = "SUBMISSION_UNKNOWN"))
     }
+
+    /**
+     * DELETE-001 V2: borra la intencion pendiente SOLO si pertenece a la cuenta eliminada.
+     * Si el almacen no se puede leer, no borra nada (no se pierde la intencion de otra cuenta).
+     */
+    @Synchronized
+    fun clearIfOwnedBy(accountId: String): Boolean {
+        if (accountId.isBlank()) return false
+        val encrypted = prefs.getString("encrypted", null) ?: return false
+        val iv = prefs.getString("iv", null) ?: return false
+        val owner = try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, decode(iv)))
+            JSONObject(String(cipher.doFinal(decode(encrypted)), Charsets.UTF_8)).getString("accountId")
+        } catch (_: Exception) {
+            return false
+        }
+        if (owner != accountId) return false
+        return prefs.edit().remove("encrypted").remove("iv").commit()
+    }
 }

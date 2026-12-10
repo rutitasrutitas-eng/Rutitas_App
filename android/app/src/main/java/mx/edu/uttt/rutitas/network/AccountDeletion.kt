@@ -1,127 +1,88 @@
 package mx.edu.uttt.rutitas.network
 
-import com.google.gson.Gson
-import com.google.gson.JsonParseException
 import mx.edu.uttt.rutitas.data.BackendSessionBinding
 import mx.edu.uttt.rutitas.data.BackendSessionState
 import mx.edu.uttt.rutitas.data.SecureTokenStore
 import okhttp3.ResponseBody
 import retrofit2.Response
-import retrofit2.http.Body
 import retrofit2.http.DELETE
-import retrofit2.http.GET
 import retrofit2.http.Header
-import retrofit2.http.POST
 import retrofit2.http.Tag
 import java.io.IOException
-import java.time.Duration
-import java.time.Instant
-import java.time.OffsetDateTime
-import java.time.ZoneOffset
-import java.time.format.DateTimeParseException
 
 /**
- * Eliminacion programada de cuenta, contrato 0.4.0-local-implementation
- * (BACKEND-DELETE-001 / ANDROID-DELETE-001). Solo DTO y pruebas simuladas:
- * las acciones siguen deshabilitadas en todas las variantes hasta acreditar el
- * flujo conectado (Mark y Seguridad).
+ * DELETE-001 V2: eliminacion inmediata y definitiva de cuenta (OpenAPI v0.5.2, DEC-DELETE-002).
  *
- * Reglas del contrato que Android respeta:
- * - Nunca reintenta automaticamente DELETE ni la cancelacion.
- * - Una respuesta perdida, 503 o timeout es resultado indeterminado, no exito.
- * - La credencial de recuperacion vive solo en memoria, dura como maximo 300 s,
- *   no se registra y se consume al intentar cancelar (aunque la respuesta se pierda).
- * - La recuperacion responde igual para cuentas inexistentes o no elegibles.
+ * Sustituye al contrato 0.4 (eliminacion programada con 7 dias de gracia y recuperacion),
+ * que queda retirado: no existe periodo de gracia, recuperacion ni cancelacion.
+ *
+ * Reglas que Android respeta:
+ * - Solo se envia la solicitud despues de la confirmacion explicita del usuario
+ *   (encabezado X-Confirm-Account-Deletion: true).
+ * - Un solo intento. Nunca reintenta automaticamente.
+ * - "Cuenta eliminada" se muestra UNICAMENTE con HTTP 204.
+ * - 401 o 503, timeout o conexion perdida no acreditan el borrado: se cierra la sesion
+ *   local por seguridad y se regresa al login sin afirmar que la cuenta se elimino.
+ * - 400, 409 y 429 no modifican la cuenta: la sesion se conserva.
+ * - Con 204 se limpian tokens, sesion y los datos locales de esa cuenta.
+ *
+ * La accion sigue deshabilitada (ACCOUNT_DELETION_ENABLED=false) en todas las variantes
+ * hasta acreditar el flujo conectado con Backend y Seguridad.
  */
+const val ACCOUNT_DELETION_CONFIRM_HEADER = "X-Confirm-Account-Deletion"
+
 interface AccountDeletionApiService {
     @DELETE("users/me")
-    suspend fun scheduleMyAccountDeletion(
+    suspend fun deleteMyAccountImmediately(
         @Header("Authorization") authorization: String,
+        @Header(ACCOUNT_DELETION_CONFIRM_HEADER) confirmation: String,
         @Tag binding: BackendSessionBinding
     ): Response<ResponseBody>
-
-    @POST("auth/deletion/recovery")
-    suspend fun authenticateForDeletionRecovery(
-        @Body body: RecoveryAuthenticationRequestDto
-    ): Response<ResponseBody>
-
-    @GET("users/me/deletion")
-    suspend fun getMyAccountDeletionStatus(
-        @Header("Authorization") recoveryAuthorization: String
-    ): Response<ResponseBody>
-
-    @POST("users/me/deletion/cancel")
-    suspend fun cancelMyAccountDeletion(
-        @Header("Authorization") recoveryAuthorization: String
-    ): Response<ResponseBody>
 }
 
-data class DeletionStatusDto(
-    val status: String,
-    val requestedAtUtc: String,
-    val deleteAfterUtc: String,
-    val recoveryAllowed: Boolean
-)
-
-class RecoveryAuthenticationRequestDto(val email: String, val password: String) {
-    override fun toString(): String = "RecoveryAuthenticationRequestDto([redacted])"
-}
-
-class RecoveryAuthenticationResponseDto(
-    val recoveryToken: String?,
-    val tokenType: String?,
-    val expiresIn: Int?
-) {
-    override fun toString(): String = "RecoveryAuthenticationResponseDto([redacted])"
-}
-
-data class DeletionCancellationResponseDto(
-    val status: String?,
-    val deletionCancelled: Boolean?,
-    val requiresLogin: Boolean?
-)
-
-/** Estado validado: deleteAfter es exactamente requestedAt + 7 dias. */
-data class DeletionStatus(
-    val pending: Boolean,
-    val requestedAt: Instant,
-    val deleteAfter: Instant,
-    val recoveryAllowed: Boolean
-)
-
-/** Credencial restringida en memoria. No se serializa ni se imprime. */
-class RecoveryCredential internal constructor(
-    private val token: String,
-    internal val expiresAtMillis: Long
-) {
-    @Volatile internal var consumed: Boolean = false
-        private set
-
-    internal fun header(): String = "Bearer $token"
-    internal fun consume() { consumed = true }
-    override fun toString(): String = "RecoveryCredential([redacted])"
+/** Limpieza de datos locales de la cuenta eliminada (fotos privadas, caches, intenciones). */
+fun interface LocalAccountDataCleaner {
+    fun clearAccountData(accountId: String)
 }
 
 sealed interface DeletionOutcome {
+    /** La funcion no esta habilitada en esta variante; no se envio nada. */
     data object Disabled : DeletionOutcome
-    data class Scheduled(val status: DeletionStatus) : DeletionOutcome
-    data class Status(val status: DeletionStatus) : DeletionOutcome
-    data class RecoveryGranted(val credential: RecoveryCredential) : DeletionOutcome
-    /** Cuenta activa otra vez; se requiere un login nuevo. */
-    data object Cancelled : DeletionOutcome
-    /** El plazo vencio o el borrado irreversible empezo. */
-    data object Gone : DeletionOutcome
-    /** No se puede confirmar el resultado: no reintentar; verificar con login o recuperacion. */
-    data object Indeterminate : DeletionOutcome
-    data class Rejected(val message: String, val retryAfterSeconds: Long? = null) : DeletionOutcome
+    /** El usuario no confirmo; no se envio nada. */
+    data object NotConfirmed : DeletionOutcome
+    /** Ya hay una eliminacion en curso; no se envia otra. */
+    data object InProgress : DeletionOutcome
+    /** HTTP 204: Backend acredito el borrado. Unico resultado que permite decir "Cuenta eliminada". */
+    data object Deleted : DeletionOutcome
+    /** 503, timeout, conexion perdida o respuesta inesperada: no se sabe si se borro. */
+    data object Uncertain : DeletionOutcome
+    /** 401 o sin sesion local: la sesion no es valida. No acredita borrado. */
+    data object SessionInvalid : DeletionOutcome
+    /** 400: confirmacion ausente o invalida. La cuenta no cambio. */
+    data object InvalidConfirmation : DeletionOutcome
+    /** 409: estado o datos que impiden completar el borrado. La cuenta no cambio. */
+    data object Conflict : DeletionOutcome
+    /** 429: limite de solicitudes. La cuenta no cambio. */
+    data class RateLimited(val retryAfterSeconds: Long?) : DeletionOutcome
+    /** Otro error HTTP con mensaje seguro. */
+    data class Failed(val message: String) : DeletionOutcome
 }
 
 object AccountDeletionMessages {
-    const val DISABLED = "La eliminacion de cuenta todavia no esta disponible en esta version."
-    const val SESSION = "Inicia sesion de nuevo para continuar."
-    const val RECOVERY_FAILED = "No fue posible verificar la cuenta. Revisa tus datos e intentalo de nuevo."
-    const val RECOVERY_EXPIRED = "La verificacion expiro. Vuelve a ingresar tu contrasena."
-    const val TRY_LATER = "El servicio no esta disponible por ahora. Intenta mas tarde."
+    const val TITLE = "Eliminar cuenta"
+    const val CONFIRM_BODY = "¿Estás seguro de que deseas eliminar tu cuenta? Esta acción es permanente e irreversible. " +
+        "Se eliminarán tu cuenta y los datos personales asociados. No podrás recuperar tu información."
+    const val CANCEL = "Cancelar"
+    const val CONFIRM = "Eliminar definitivamente"
+    const val PROCESSING = "Eliminando tu cuenta…"
+    const val DELETED = "Tu cuenta ha sido eliminada correctamente."
+    const val UNCERTAIN = "No pudimos confirmar la eliminación de tu cuenta. Por seguridad cerramos tu sesión. " +
+        "Inicia sesión para verificar el estado de tu cuenta."
+    const val SESSION = "Tu sesión ya no es válida. Inicia sesión de nuevo."
+    const val CONFLICT = "No fue posible eliminar tu cuenta en este momento. Tu cuenta no se modificó. Intenta más tarde."
+    const val INVALID_CONFIRMATION = "Debes confirmar la eliminación para continuar."
+    const val DISABLED = "La eliminación de cuenta todavía no está disponible en esta versión."
+    const val IN_PROGRESS = "Ya estamos procesando la eliminación de tu cuenta."
 }
 
 class AccountDeletionRepository(
@@ -129,164 +90,73 @@ class AccountDeletionRepository(
     private val session: BackendSessionState,
     private val tokenStore: SecureTokenStore,
     val enabled: Boolean,
-    private val monotonicMillis: () -> Long = { System.nanoTime() / 1_000_000L }
+    private val localCleaner: LocalAccountDataCleaner = LocalAccountDataCleaner { }
 ) {
-    private val gson = Gson()
+    private val lock = Any()
+    private var inFlight = false
 
-    /** DELETE /users/me. Un solo intento; 202 cierra la sesion local. */
-    suspend fun schedule(): DeletionOutcome {
+    /** DELETE /users/me con confirmacion explicita. Un solo intento, sin reintentos. */
+    suspend fun deleteImmediately(userConfirmed: Boolean): DeletionOutcome {
         if (!enabled) return DeletionOutcome.Disabled
+        if (!userConfirmed) return DeletionOutcome.NotConfirmed
+
         val binding = try {
             session.bind(tokenStore.read())
         } catch (_: IllegalStateException) {
-            return DeletionOutcome.Rejected(AccountDeletionMessages.SESSION)
+            return DeletionOutcome.SessionInvalid
         }
-        val response = try {
-            api.scheduleMyAccountDeletion(binding.authorizationHeader(), binding)
-        } catch (_: IOException) {
-            return DeletionOutcome.Indeterminate
+
+        synchronized(lock) {
+            if (inFlight) return DeletionOutcome.InProgress
+            inFlight = true
         }
-        return when (response.code()) {
-            202 -> {
-                val status = parseStatus(response) ?: return DeletionOutcome.Indeterminate
-                if (!status.pending) return DeletionOutcome.Indeterminate
-                synchronized(tokenStore) {
-                    if (session.isCurrent(binding)) {
-                        tokenStore.clear()
-                        session.clear()
-                    }
-                }
-                DeletionOutcome.Scheduled(status)
+        try {
+            val response = try {
+                api.deleteMyAccountImmediately(binding.authorizationHeader(), "true", binding)
+            } catch (_: IOException) {
+                endLocalSession(binding)
+                return DeletionOutcome.Uncertain
             }
-            503 -> DeletionOutcome.Indeterminate.also { response.errorBody()?.close() }
-            409 -> DeletionOutcome.Indeterminate.also { response.errorBody()?.close() }
-            401 -> DeletionOutcome.Rejected(AccountDeletionMessages.SESSION).also { response.errorBody()?.close() }
-            else -> rejected(response)
+            response.body()?.close()
+            response.errorBody()?.close()
+            val retryAfter = response.headers()["Retry-After"]?.trim()?.toLongOrNull()?.takeIf { it >= 0 }
+
+            return when (val code = response.code()) {
+                204 -> {
+                    endLocalSession(binding)
+                    localCleaner.clearAccountData(binding.accountId)
+                    DeletionOutcome.Deleted
+                }
+                400 -> DeletionOutcome.InvalidConfirmation
+                401 -> {
+                    endLocalSession(binding)
+                    DeletionOutcome.SessionInvalid
+                }
+                409 -> DeletionOutcome.Conflict
+                429 -> DeletionOutcome.RateLimited(retryAfter)
+                503 -> {
+                    endLocalSession(binding)
+                    DeletionOutcome.Uncertain
+                }
+                in 200..299 -> {
+                    // Un 2xx distinto de 204 no esta en el contrato: no se afirma el borrado.
+                    endLocalSession(binding)
+                    DeletionOutcome.Uncertain
+                }
+                else -> DeletionOutcome.Failed(BackendErrorHandler.messageFor(code, retryAfter))
+            }
+        } finally {
+            synchronized(lock) { inFlight = false }
         }
     }
 
-    /** POST /auth/deletion/recovery. Respuesta generica ante cualquier rechazo. */
-    suspend fun authenticateForRecovery(email: String, password: String): DeletionOutcome {
-        if (!enabled) return DeletionOutcome.Disabled
-        val response = try {
-            api.authenticateForDeletionRecovery(RecoveryAuthenticationRequestDto(email.trim(), password))
-        } catch (_: IOException) {
-            return DeletionOutcome.Rejected(AccountDeletionMessages.TRY_LATER)
-        }
-        if (response.code() != 200) {
-            return when (response.code()) {
-                400, 401 -> DeletionOutcome.Rejected(AccountDeletionMessages.RECOVERY_FAILED)
-                    .also { response.errorBody()?.close() }
-                else -> rejected(response)
+    /** Cierra la sesion local solo si sigue siendo la misma cuenta y revision que inicio la solicitud. */
+    private fun endLocalSession(binding: BackendSessionBinding) {
+        synchronized(tokenStore) {
+            if (session.isCurrent(binding)) {
+                tokenStore.clear()
+                session.clear()
             }
         }
-        val dto = try {
-            response.body()?.use { gson.fromJson(it.charStream(), RecoveryAuthenticationResponseDto::class.java) }
-        } catch (_: JsonParseException) {
-            null
-        }
-        val token = dto?.recoveryToken
-        val lifetime = dto?.expiresIn
-        if (token.isNullOrBlank() || token.length > MAX_TOKEN_LENGTH ||
-            token.any { it.isWhitespace() || it.isISOControl() } ||
-            dto?.tokenType != "Bearer" ||
-            lifetime == null || lifetime !in 1..MAX_RECOVERY_SECONDS
-        ) {
-            return DeletionOutcome.Rejected(AccountDeletionMessages.TRY_LATER)
-        }
-        return DeletionOutcome.RecoveryGranted(
-            RecoveryCredential(token, monotonicMillis() + lifetime * 1_000L)
-        )
-    }
-
-    /** GET /users/me/deletion. No consume la credencial. */
-    suspend fun status(credential: RecoveryCredential): DeletionOutcome {
-        if (!enabled) return DeletionOutcome.Disabled
-        unusable(credential)?.let { return it }
-        val response = try {
-            api.getMyAccountDeletionStatus(credential.header())
-        } catch (_: IOException) {
-            return DeletionOutcome.Rejected(AccountDeletionMessages.TRY_LATER)
-        }
-        return when (response.code()) {
-            200 -> parseStatus(response)?.let { DeletionOutcome.Status(it) }
-                ?: DeletionOutcome.Rejected(BackendErrorHandler.INVALID_RESPONSE)
-            410 -> DeletionOutcome.Gone.also { response.errorBody()?.close() }
-            401 -> DeletionOutcome.Rejected(AccountDeletionMessages.RECOVERY_EXPIRED).also { response.errorBody()?.close() }
-            else -> rejected(response)
-        }
-    }
-
-    /** POST /users/me/deletion/cancel. La credencial se consume antes de enviar. */
-    suspend fun cancel(credential: RecoveryCredential): DeletionOutcome {
-        if (!enabled) return DeletionOutcome.Disabled
-        unusable(credential)?.let { return it }
-        credential.consume()
-        val response = try {
-            api.cancelMyAccountDeletion(credential.header())
-        } catch (_: IOException) {
-            return DeletionOutcome.Indeterminate
-        }
-        return when (response.code()) {
-            200 -> {
-                val dto = try {
-                    response.body()?.use { gson.fromJson(it.charStream(), DeletionCancellationResponseDto::class.java) }
-                } catch (_: JsonParseException) {
-                    null
-                }
-                if (dto?.status == "active" && dto.deletionCancelled == true && dto.requiresLogin == true) {
-                    DeletionOutcome.Cancelled
-                } else {
-                    DeletionOutcome.Indeterminate
-                }
-            }
-            410 -> DeletionOutcome.Gone.also { response.errorBody()?.close() }
-            401 -> DeletionOutcome.Rejected(AccountDeletionMessages.RECOVERY_EXPIRED).also { response.errorBody()?.close() }
-            409, 503 -> DeletionOutcome.Indeterminate.also { response.errorBody()?.close() }
-            else -> rejected(response)
-        }
-    }
-
-    private fun unusable(credential: RecoveryCredential): DeletionOutcome? =
-        if (credential.consumed || monotonicMillis() >= credential.expiresAtMillis) {
-            DeletionOutcome.Rejected(AccountDeletionMessages.RECOVERY_EXPIRED)
-        } else {
-            null
-        }
-
-    private fun rejected(response: Response<ResponseBody>): DeletionOutcome {
-        response.errorBody()?.close()
-        response.body()?.close()
-        val retryAfter = response.headers()["Retry-After"]?.trim()?.toLongOrNull()?.takeIf { it >= 0 }
-        return DeletionOutcome.Rejected(BackendErrorHandler.messageFor(response.code(), retryAfter), retryAfter)
-    }
-
-    @Suppress("SENSELESS_COMPARISON")
-    private fun parseStatus(response: Response<ResponseBody>): DeletionStatus? {
-        val dto = try {
-            response.body()?.use { gson.fromJson(it.charStream(), DeletionStatusDto::class.java) }
-        } catch (_: JsonParseException) {
-            null
-        } ?: return null
-        if (dto.status == null || dto.requestedAtUtc == null || dto.deleteAfterUtc == null) return null
-        val requested = utc(dto.requestedAtUtc) ?: return null
-        val deleteAfter = utc(dto.deleteAfterUtc) ?: return null
-        if (Duration.between(requested, deleteAfter) != Duration.ofDays(7)) return null
-        return when (dto.status) {
-            "pending_deletion" -> DeletionStatus(true, requested, deleteAfter, dto.recoveryAllowed)
-            "deleting" -> if (dto.recoveryAllowed) null else DeletionStatus(false, requested, deleteAfter, false)
-            else -> null
-        }
-    }
-
-    private fun utc(value: String): Instant? = try {
-        OffsetDateTime.parse(value).takeIf { it.offset == ZoneOffset.UTC }?.toInstant()
-    } catch (_: DateTimeParseException) {
-        null
-    }
-
-    private companion object {
-        const val MAX_RECOVERY_SECONDS = 300
-        const val MAX_TOKEN_LENGTH = 4096
     }
 }
