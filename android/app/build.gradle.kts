@@ -101,6 +101,8 @@ android {
         debug {
             // Ãšnicamente para la API local del emulador; nunca para el paquete Play.
             buildConfigField("String", "BASE_URL", "\"http://10.0.2.2:8080/api/\"")
+            // Cobertura JaCoCo de pruebas unitarias (solo debug; no afecta release).
+            enableUnitTestCoverage = true
         }
         create("labInt04") {
             initWith(getByName("debug"))
