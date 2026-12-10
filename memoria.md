@@ -96,6 +96,28 @@ Fuentes detalladas: [documentos consultados](docs/fuentes-consultadas.md). Estad
 - Actions PR run: https://github.com/rutitasrutitas-eng/Rutitas_App/actions/runs/43081378215. Validación YAML, SDD y Gitleaks: success; detección Gradle: success; build/lint/tests: skipped por ausencia de Gradle Wrapper/proyecto Android.
 - No se afirma que pruebas de producto hayan pasado. Pendientes: integrar proyecto Android real, aprobar SDK/stack, habilitar Dependency Graph y revisar CI con evidencia por SHA. No se cambió main, Constitución, requisitos ni estados de arquitectura base; no hubo publicación a Google Play.
 
+
+## Auditoría de seguridad Android Play (2026-11-12)
+
+- Se auditó android-play-internal en GitHub Settings. Configuración guardada y comprobada tras recargar: revisor requerido DxRxXgSo (cuenta confirmada por el usuario), Prevent self-review activado, bypass administrativo desactivado, despliegues limitados a main.
+- La página Actions mostró cero secretos de repositorio y cero secretos del entorno consultado; no se abrió ni registró ningún valor. El endpoint de permisos de colaborador del conector respondió 403; el selector de GitHub ofreció el revisor como opción, y el usuario confirmó la identidad autorizada.
+- En main, play-internal.yml no existe. El PR #4 (head 264d4f3c73682900b41ce7c39174ee93dbd2d451) lo propone, pero sigue abierto y sin fusionar. Su workflow manual requiere confirmación explícita, rama main, environment y carga como draft; no se ejecutó.
+- android-release no aparece en la lista de entornos aunque package-release.yml de main lo referencia. Debe configurarse antes de usar empaquetado; la versión del workflow en el PR #4 propone firma y requiere secretos que no están presentes en la vista de Settings.
+- Se detectaron etiquetas mutables de acciones externas en los workflows; revisar y fijar a SHA completo antes de uso sensible.
+- GitHub indicó que main no tiene protección de rama; se registró sin modificarla.
+- No se ejecutaron workflows, pruebas, builds, publicación Play ni merge. La Constitución continúa PENDIENTE_RATIFICACION. La auditoría completa está en [docs/AUDITORIA_ANDROID_PLAY_INTERNAL.md](docs/AUDITORIA_ANDROID_PLAY_INTERNAL.md) y su PR documental #5.
+
+
+### Precisión de ejecución automática del PR documental
+Al abrir el PR #5, GitHub ejecutó automáticamente CI (run 43332604438, success): validación SDD/YAML y Gitleaks, detección Gradle aprobadas; build Android omitido porque main no contiene wrapper. No se despacharon workflows manuales ni de distribución.
+
+
+### Protección de main y android-release — 2026-11-12
+
+Se verificó tras recargar el ruleset activo `Rutitas main: PR review y protección`: aplica solo a `main`, exige PR y 1 aprobación; invalida aprobaciones antiguas, pide aprobación de alguien distinto al último push, requiere resolver conversaciones, bloquea force-push/eliminación y no tiene bypass. Status checks aún no son obligatorios porque los nombres de jobs difieren entre main y PR #4.
+
+`android-release` quedó con reviewer requerido `DxRxXgSo`, prevención de auto-revisión, bypass administrativo apagado y solo `main` permitido (1 rama, 0 tags). No hay secretos ni variables. `android-play-internal` se revalidó sin cambios con sus protecciones previas. #4 y #5 siguen abiertos/sin merge. No se accedió a secretos ni se ejecutó publicación. Detalle y evidencia: [reporte de seguridad](docs/AUDITORIA_ANDROID_PLAY_INTERNAL.md).
+
 ## 2026-11-12 — Preparación de correcciones técnicas Android (PR #4, SIN merge)
 
 - Responsable de integración local: Ame; revisión humana final: pendiente.
@@ -223,3 +245,7 @@ DaRa autorizó por escrito el experimento Android `labInt05` de conductor recurr
 - ZIP verificado por CRC y seis hashes de manifiesto. Backend `3bd4f1375c7073ab6fc4bb0786e7a4c59d355511` abierto en worktree independiente; contrato `0.3.0-candidate.reads.1` define JWT normal, `scope=mine` y 30 fechas inclusivas.
 - Cliente añade selección de alcance y corrige el límite de fechas; test focal MockWebServer 7/7 PASS. Se conserva gate de red cerrado, sin cambios de sesión o configuración de red. El JWT normal ya existe en `BackendAuthRepository`.
 - Pendiente: modelos completos, paginación y pantallas ordinarias; confirmar con Ame y Ulises integración de guardas, URL Testing y bloqueo de escrituras. Sin host conectado, datos reales ni operaciones remotas.
+
+### Vigencia de la auditoría del PR #5 — 2026-12-09
+
+Las secciones del 2026-11-12 se conservan como registro histórico. Desde entonces el PR #4 se fusionó en `main` (`bcedcd2`), y la rama `feature/android-071-integracion-dara` fija por SHA las acciones de CI y CD (`73f7d90`, `a27c7fe`) y adjunta un SBOM CycloneDX al artefacto Release. Las protecciones de entornos y ramas en GitHub no se volvieron a verificar (NOT_RUN). Estado vigente: [vigencia del informe](docs/AUDITORIA_ANDROID_PLAY_INTERNAL.md#vigencia-de-este-informe--2026-12-09) y [seguridad DevSecOps](docs/SEGURIDAD_DEVSECOPS.md).

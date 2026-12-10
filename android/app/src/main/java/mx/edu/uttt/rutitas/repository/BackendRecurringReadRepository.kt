@@ -11,6 +11,7 @@ import mx.edu.uttt.rutitas.data.SecureTokenStore
 import mx.edu.uttt.rutitas.network.BackendPublishedRoutePageReadDto
 import mx.edu.uttt.rutitas.network.BackendPublishedRouteReadDto
 import mx.edu.uttt.rutitas.network.BackendRecurringApiService
+import mx.edu.uttt.rutitas.network.BackendRecurringReadValidation
 import mx.edu.uttt.rutitas.network.BackendHttpStatusException
 import mx.edu.uttt.rutitas.network.ensureArgument
 import mx.edu.uttt.rutitas.network.ensureState
@@ -266,10 +267,23 @@ class BackendRecurringReadRepository @Inject constructor(
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
                 .decode(ByteBuffer.wrap(bytes))
                 .toString()
-            return gson.fromJson(text, type)
-                ?: throw JsonParseException("Respuesta vacia en $operation.")
+            return validated(
+                gson.fromJson(text, type) ?: throw JsonParseException("Respuesta vacia en $operation.")
+            )
         }
     }
+
+    /** Campos requeridos del contrato v03 candidato; ver BackendRecurringReadValidation. */
+    @Suppress("UNCHECKED_CAST")
+    private fun <T : Any> validated(value: T): T = when (value) {
+        is BackendPublishedRoutePageReadDto -> BackendRecurringReadValidation.publications(value)
+        is BackendPublishedRouteReadDto -> BackendRecurringReadValidation.publication(value)
+        is BackendTripPageReadDto -> BackendRecurringReadValidation.trips(value)
+        is BackendTripInstanceReadDto -> BackendRecurringReadValidation.trip(value)
+        is BackendBookingPageReadDto -> BackendRecurringReadValidation.myBookings(value)
+        is BackendDriverBookingPageReadDto -> BackendRecurringReadValidation.driverBookings(value)
+        else -> value
+    } as T
 }
 
 /** Hilt binds the production/lab implementation closed; tests can inject an isolated allow policy. */

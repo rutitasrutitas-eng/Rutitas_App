@@ -53,4 +53,19 @@ class ManifestLeastPrivilegeTest {
             .toList()
         assertTrue("Solicitan CAMERA: $offenders", offenders.isEmpty())
     }
+
+    /** Android 12+ ignora allowBackup para transferencias entre dispositivos. */
+    @Test
+    fun noBackupNorDeviceTransferOfLocalData() {
+        assertTrue(manifest.contains("android:allowBackup=\"false\""))
+        assertTrue(manifest.contains("android:dataExtractionRules=\"@xml/data_extraction_rules\""))
+        val rules = moduleFile("src/main/res/xml/data_extraction_rules.xml").readText()
+        listOf("cloud-backup", "device-transfer").forEach { section ->
+            val body = Regex("<$section>([\\s\\S]*?)</$section>").find(rules)?.groupValues?.get(1).orEmpty()
+            listOf("root", "file", "database", "sharedpref", "external").forEach { domain ->
+                assertTrue("$section sin excluir $domain", body.contains("<exclude domain=\"$domain\" path=\".\" />"))
+            }
+            assertFalse("$section no debe incluir datos", body.contains("<include"))
+        }
+    }
 }
