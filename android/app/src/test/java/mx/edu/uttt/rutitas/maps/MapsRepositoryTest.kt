@@ -69,7 +69,8 @@ class MapsRepositoryTest {
                     .addInterceptor(BackendRecurringSessionInterceptor(session, tokenStore))
                     .followRedirects(false)
                     .retryOnConnectionFailure(false)
-                    .callTimeout(500, TimeUnit.MILLISECONDS)
+                    // 2 s: margen para runners de CI lentos; el caso NO_RESPONSE sigue terminando en Timeout.
+                    .callTimeout(2, TimeUnit.SECONDS)
                     .build()
             )
             .addConverterFactory(GsonConverterFactory.create())
