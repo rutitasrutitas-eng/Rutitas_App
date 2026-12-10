@@ -24,6 +24,21 @@ class RecurringPortConfigurationTest {
                 assertFalse(BuildConfig::class.java.getField("RECURRING_WRITES_ENABLED").getBoolean(null))
                 return
             }
+            // labAzureMapsQa (MAPS-001): todo apunta a Maps QA por HTTPS; sin lecturas recurrentes ni escrituras.
+            "labAzureMapsQa" -> {
+                val backend = URI(BuildConfig.BACKEND_BASE_URL)
+                assertEquals("https", backend.scheme)
+                assertTrue(BuildConfig.BACKEND_BASE_URL.endsWith("/api/v1/"))
+                assertEquals(BuildConfig.BACKEND_BASE_URL, BuildConfig.RECURRING_BASE_URL)
+                assertEquals(BuildConfig.BACKEND_BASE_URL, BuildConfig.MAPS_MOCK_BASE_URL)
+                assertFalse(BuildConfig.RECURRING_READS_ENABLED)
+                assertFalse(BuildConfig.ENABLE_MAPS_MOCK)
+                assertTrue(BuildConfig.MAPS_REAL_ENABLED)
+                assertFalse(BuildConfig.DEMO_MODE)
+                assertFalse(BuildConfig::class.java.getField("DRIVER_WRITES_ENABLED").getBoolean(null))
+                assertFalse(BuildConfig::class.java.getField("RECURRING_WRITES_ENABLED").getBoolean(null))
+                return
+            }
             // labInt04 (INT04): Backend local 8082 sin lecturas recurrentes ni DEMO.
             "labInt04" -> {
                 assertEquals(8082, URI(BuildConfig.BACKEND_BASE_URL).port)

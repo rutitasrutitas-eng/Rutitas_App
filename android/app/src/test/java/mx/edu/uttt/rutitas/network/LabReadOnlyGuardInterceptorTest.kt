@@ -155,7 +155,53 @@ class LabReadOnlyGuardInterceptorTest {
         assertFalse(info.message == BackendErrorHandler.OFFLINE)
     }
 
-    @Test fun guardIsEnabledOnlyInLabAzureReads() {
-        assertEquals(BuildConfig.BUILD_TYPE == "labAzureReads", BuildConfig.LAB_READ_ONLY_GUARD)
+    @Test fun guardIsEnabledOnlyInConnectedLabVariants() {
+        assertEquals(
+            BuildConfig.BUILD_TYPE == "labAzureReads" || BuildConfig.BUILD_TYPE == "labAzureMapsQa",
+            BuildConfig.LAB_READ_ONLY_GUARD
+        )
+        assertEquals(BuildConfig.BUILD_TYPE == "labAzureMapsQa", BuildConfig.MAPS_REAL_ENABLED)
+        assertEquals(
+            if (BuildConfig.BUILD_TYPE == "labAzureMapsQa") "MAPS_QA" else "SEVEN_READS",
+            BuildConfig.LAB_GUARD_PROFILE
+        )
+    }
+
+    // ---- Perfil MAPS_QA (ventana de mapas, variante separada) ----
+
+    private val mapsClient = OkHttpClient.Builder()
+        .addInterceptor(LabReadOnlyGuardInterceptor(server.url("/"), requireHttps = false, profile = LabGuardProfile.MAPS_QA) { blocked += it })
+        .retryOnConnectionFailure(false)
+        .build()
+
+    private fun mapsCall(method: String, path: String): Int? {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("{}"))
+        val body = if (method != "GET" && method != "DELETE") """{"synthetic":true}""".toRequestBody(json) else null
+        return try {
+            mapsClient.newCall(Request.Builder().url(server.url("/api/v1/$path")).method(method, body).build()).execute().use { it.code }
+        } catch (_: LabReadOnlyBlockedException) {
+            null
+        }
+    }
+
+    @Test fun mapsProfileAllowsOnlyTheFourMapOperationsAndSession() {
+        listOf("GET" to "maps/search?q=Tula", "GET" to "maps/geocode?address=Tula", "GET" to "maps/reverse-geocode?latitude=20&longitude=-99",
+            "POST" to "maps/directions", "POST" to "auth/login", "POST" to "auth/logout", "GET" to "users/me")
+            .forEach { (m, p) -> assertEquals("$m $p", 200, mapsCall(m, p)) }
+        assertEquals(7, server.requestCount)
+    }
+
+    @Test fun mapsProfileBlocksReadsWritesAndEverythingElse() {
+        listOf("GET" to "published-routes", "GET" to "bookings/me", "GET" to "trips/t1", "PATCH" to "users/me",
+            "POST" to "auth/register", "DELETE" to "users/me", "POST" to "trips/t1/bookings", "POST" to "maps/search",
+            "GET" to "maps/directions", "POST" to "moderation/text")
+            .forEach { (m, p) -> assertEquals("$m $p", null, mapsCall(m, p)) }
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test fun sevenReadsProfileStillBlocksMaps() {
+        assertFalse(LabReadOnlyGuardInterceptor.isAllowed("GET", "maps/search"))
+        assertFalse(LabReadOnlyGuardInterceptor.isAllowed("POST", "maps/directions"))
+        assertEquals(LabGuardProfile.SEVEN_READS, LabGuardProfile.from("desconocido"))
     }
 }

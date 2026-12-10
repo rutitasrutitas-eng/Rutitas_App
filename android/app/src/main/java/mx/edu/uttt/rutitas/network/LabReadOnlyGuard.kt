@@ -23,9 +23,22 @@ import java.io.IOException
  * (HTTPS en la variante) y la ruta debe EMPEZAR con /api/v1/. Si el origen autorizado no es
  * valido, se bloquea todo (falla cerrada).
  */
+enum class LabGuardProfile {
+    /** Corrida de lecturas: 7 GET + login/logout. */
+    SEVEN_READS,
+    /** Ventana de mapas: search, geocode, reverse-geocode, directions + users/me + login/logout. */
+    MAPS_QA;
+
+    companion object {
+        /** Valor desconocido: el perfil mas restrictivo. */
+        fun from(value: String): LabGuardProfile = values().firstOrNull { it.name == value } ?: SEVEN_READS
+    }
+}
+
 class LabReadOnlyGuardInterceptor(
     private val allowedOrigin: HttpUrl?,
     private val requireHttps: Boolean = true,
+    private val profile: LabGuardProfile = LabGuardProfile.SEVEN_READS,
     private val onBlocked: (String) -> Unit = { line -> android.util.Log.w(TAG, line) }
 ) : Interceptor {
 
@@ -42,7 +55,7 @@ class LabReadOnlyGuardInterceptor(
             onBlocked("BLOCKED method=${request.method} origin=not-authorized")
             throw LabReadOnlyBlockedException()
         }
-        if (relative == null || !isAllowed(request.method, relative)) {
+        if (relative == null || !isAllowed(request.method, relative, profile)) {
             onBlocked("BLOCKED method=${request.method} path=${template(relative)}")
             throw LabReadOnlyBlockedException()
         }
@@ -64,6 +77,8 @@ class LabReadOnlyGuardInterceptor(
             Regex("users/me")
         )
         private val ALLOWED_POST = setOf("auth/login", "auth/logout")
+        private val MAPS_GET = setOf("maps/search", "maps/geocode", "maps/reverse-geocode", "users/me")
+        private val MAPS_POST = setOf("maps/directions", "auth/login", "auth/logout")
         private val KNOWN_SEGMENTS = setOf(
             "published-routes", "trips", "bookings", "users", "me", "auth", "login", "logout",
             "register", "photo", "vehicles", "maps", "search", "geocode", "reverse-geocode",
@@ -78,10 +93,21 @@ class LabReadOnlyGuardInterceptor(
             return rest
         }
 
-        internal fun isAllowed(method: String, relative: String): Boolean = when (method) {
-            "GET" -> ALLOWED_GET.any { it.matches(relative) }
-            "POST" -> relative in ALLOWED_POST
-            else -> false
+        internal fun isAllowed(
+            method: String,
+            relative: String,
+            profile: LabGuardProfile = LabGuardProfile.SEVEN_READS
+        ): Boolean = when (profile) {
+            LabGuardProfile.SEVEN_READS -> when (method) {
+                "GET" -> ALLOWED_GET.any { it.matches(relative) }
+                "POST" -> relative in ALLOWED_POST
+                else -> false
+            }
+            LabGuardProfile.MAPS_QA -> when (method) {
+                "GET" -> relative in MAPS_GET
+                "POST" -> relative in MAPS_POST
+                else -> false
+            }
         }
 
         /** Plantilla segura para el registro: segmentos conocidos se conservan, el resto se oculta. */

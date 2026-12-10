@@ -15,15 +15,20 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 
 /**
- * Solo habilita el mock en laboratorios. MapsMode.REAL no se devuelve aqui
- * hasta que Seguridad acredite el proveedor real en Azure Testing.
+ * MOCK solo en laboratorios. REAL solo en la variante de laboratorio labAzureMapsQa
+ * (MAPS_REAL_ENABLED), autorizada para la ventana de MAPS-001; nunca en Release.
  */
 internal fun mapsModeFor(
     debug: Boolean,
     demoMode: Boolean,
-    mapsMockEnabled: Boolean
-): MapsMode =
-    if (debug && !demoMode && mapsMockEnabled) MapsMode.MOCK else MapsMode.DISABLED
+    mapsMockEnabled: Boolean,
+    mapsRealEnabled: Boolean = false
+): MapsMode = when {
+    !debug || demoMode -> MapsMode.DISABLED
+    mapsRealEnabled -> MapsMode.REAL
+    mapsMockEnabled -> MapsMode.MOCK
+    else -> MapsMode.DISABLED
+}
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -66,7 +71,8 @@ object MapsModule {
         mode = mapsModeFor(
             debug = BuildConfig.DEBUG,
             demoMode = BuildConfig.DEMO_MODE,
-            mapsMockEnabled = BuildConfig.ENABLE_MAPS_MOCK
+            mapsMockEnabled = BuildConfig.ENABLE_MAPS_MOCK,
+            mapsRealEnabled = BuildConfig.MAPS_REAL_ENABLED
         )
     )
 }
