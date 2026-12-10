@@ -56,7 +56,12 @@ object NetworkModule {
         .apply {
             // Solo labAzureReads: primero el candado; lo prohibido no sale del dispositivo.
             // Todos los clientes derivan de este con newBuilder(), asi lo heredan.
-            if (BuildConfig.LAB_READ_ONLY_GUARD) addInterceptor(mx.edu.uttt.rutitas.network.LabReadOnlyGuardInterceptor())
+            if (BuildConfig.LAB_READ_ONLY_GUARD) addInterceptor(
+                // Origen estricto: HTTPS al host de Testing autorizado; si la URL no es valida, bloquea todo.
+                mx.edu.uttt.rutitas.network.LabReadOnlyGuardInterceptor(
+                    okhttp3.HttpUrl.Companion.run { BuildConfig.BACKEND_BASE_URL.toHttpUrlOrNull() }
+                )
+            )
         }
         .addInterceptor(HttpLoggingInterceptor().apply {
             // labAzureReads usa solo el registro de evidencia con lista cerrada de campos: el BASIC

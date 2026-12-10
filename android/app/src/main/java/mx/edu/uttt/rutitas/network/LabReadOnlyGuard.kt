@@ -1,5 +1,6 @@
 package mx.edu.uttt.rutitas.network
 
+import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.Response
 import java.io.IOException
@@ -17,14 +18,30 @@ import java.io.IOException
  * publicaciones, viajes y reservaciones, DELETE de cuenta o foto, mapas, moderacion y cualquier
  * endpoint fuera del alcance. El intento bloqueado se registra solo con metodo y plantilla de ruta
  * (sin host, consulta, identificadores, encabezados ni cuerpo).
+ *
+ * Origen estricto: la solicitud debe ir exactamente al esquema, host y puerto autorizados
+ * (HTTPS en la variante) y la ruta debe EMPEZAR con /api/v1/. Si el origen autorizado no es
+ * valido, se bloquea todo (falla cerrada).
  */
 class LabReadOnlyGuardInterceptor(
+    private val allowedOrigin: HttpUrl?,
+    private val requireHttps: Boolean = true,
     private val onBlocked: (String) -> Unit = { line -> android.util.Log.w(TAG, line) }
 ) : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        val relative = relativePath(request.url.encodedPath)
+        val url = request.url
+        val originOk = allowedOrigin != null &&
+            (!requireHttps || (url.isHttps && allowedOrigin.isHttps)) &&
+            url.scheme == allowedOrigin.scheme &&
+            url.host.equals(allowedOrigin.host, ignoreCase = true) &&
+            url.port == allowedOrigin.port
+        val relative = if (originOk) relativePath(url.encodedPath) else null
+        if (!originOk) {
+            onBlocked("BLOCKED method=${request.method} origin=not-authorized")
+            throw LabReadOnlyBlockedException()
+        }
         if (relative == null || !isAllowed(request.method, relative)) {
             onBlocked("BLOCKED method=${request.method} path=${template(relative)}")
             throw LabReadOnlyBlockedException()
@@ -53,11 +70,10 @@ class LabReadOnlyGuardInterceptor(
             "directions", "moderation", "text", "routes", "cancel", "idempotency", "keys"
         )
 
-        /** Ruta relativa a /api/v1/, sin barra final. Null si no pertenece a la API. */
+        /** Ruta relativa a /api/v1/ (que debe estar AL INICIO), sin barra final. Null si no pertenece a la API. */
         internal fun relativePath(encodedPath: String): String? {
-            val index = encodedPath.indexOf(API_PREFIX)
-            if (index < 0) return null
-            val rest = encodedPath.substring(index + API_PREFIX.length).trimEnd('/')
+            if (!encodedPath.startsWith(API_PREFIX)) return null
+            val rest = encodedPath.substring(API_PREFIX.length).trimEnd('/')
             if (rest.isEmpty() || rest.contains("..") || rest.contains("%")) return null
             return rest
         }

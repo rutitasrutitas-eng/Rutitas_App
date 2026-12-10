@@ -1,6 +1,7 @@
 package mx.edu.uttt.rutitas.network
 
 import mx.edu.uttt.rutitas.BuildConfig
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -22,8 +23,9 @@ class LabReadOnlyGuardInterceptorTest {
 
     private val server = MockWebServer().apply { start() }
     private val blocked = mutableListOf<String>()
+    // MockWebServer usa HTTP; el requisito HTTPS se prueba aparte.
     private val client = OkHttpClient.Builder()
-        .addInterceptor(LabReadOnlyGuardInterceptor { blocked += it })
+        .addInterceptor(LabReadOnlyGuardInterceptor(server.url("/"), requireHttps = false) { blocked += it })
         .retryOnConnectionFailure(false)
         .build()
     private val json = "application/json".toMediaType()
@@ -99,6 +101,43 @@ class LabReadOnlyGuardInterceptorTest {
         assertEquals(0, server.requestCount)
         assertFalse(LabReadOnlyGuardInterceptor.isAllowed("GET", "users/me/extra"))
         assertEquals(null, LabReadOnlyGuardInterceptor.relativePath("/otra/ruta"))
+        assertEquals("El prefijo debe estar al inicio", null, LabReadOnlyGuardInterceptor.relativePath("/proxy/api/v1/users/me"))
+    }
+
+    private fun guarded(origin: okhttp3.HttpUrl?, requireHttps: Boolean) = OkHttpClient.Builder()
+        .addInterceptor(LabReadOnlyGuardInterceptor(origin, requireHttps) { blocked += it })
+        .retryOnConnectionFailure(false)
+        .build()
+
+    private fun get(c: OkHttpClient, path: String): Int? {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("{}"))
+        return try {
+            c.newCall(Request.Builder().url(server.url(path)).build()).execute().use { it.code }
+        } catch (_: LabReadOnlyBlockedException) {
+            null
+        }
+    }
+
+    @Test fun plainHttpIsBlockedWhenHttpsIsRequired() {
+        assertEquals(null, get(guarded(server.url("/"), requireHttps = true), "/api/v1/users/me"))
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test fun otherHostOrPortIsBlocked() {
+        assertEquals(null, get(guarded("http://otro-host.invalid:${server.port}/".toHttpUrl(), false), "/api/v1/users/me"))
+        assertEquals(null, get(guarded("http://${server.hostName}:${server.port + 1}/".toHttpUrl(), false), "/api/v1/users/me"))
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test fun missingOriginBlocksEverything() {
+        assertEquals(null, get(guarded(null, false), "/api/v1/users/me"))
+        assertEquals(0, server.requestCount)
+        assertTrue(blocked.single().contains("origin=not-authorized"))
+    }
+
+    @Test fun prefixMustBeAtTheStart() {
+        assertEquals(null, get(client, "/proxy/api/v1/users/me"))
+        assertEquals(0, server.requestCount)
     }
 
     @Test fun blockedLogHasNoIdsQueryOrHost() {
