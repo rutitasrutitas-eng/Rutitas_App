@@ -8,6 +8,8 @@ import java.io.EOFException
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.nio.charset.CharacterCodingException
+import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLPeerUnverifiedException
 
 data class BackendErrorInfo(
     val statusCode: Int?,
@@ -29,6 +31,7 @@ object BackendErrorHandler {
     const val INVALID_RESPONSE = "El servidor respondió con datos no válidos. Inténtalo más tarde."
     const val SESSION_CHANGED = "La sesión cambió durante la consulta. Inténtalo nuevamente."
     const val UNEXPECTED = "No se pudo completar la operación. Inténtalo nuevamente."
+    const val UNTRUSTED_SERVER = "No pudimos verificar la identidad del servidor. Inténtalo más tarde o usa otra red."
 
     private const val MAX_VALIDATION_LENGTH = 120
     private val SAFE_VALIDATION = Regex("[\\p{L}\\p{N} .,;:¿?¡!()'\"-]{1,$MAX_VALIDATION_LENGTH}")
@@ -50,6 +53,8 @@ object BackendErrorHandler {
         // Antes que IOException: algunas fallas de formato heredan de ella.
         is JsonParseException, is MalformedJsonException, is EOFException,
         is CharacterCodingException -> BackendErrorInfo(null, INVALID_RESPONSE)
+        // Pinning o cadena TLS no confiable: no es falta de conexion ni se debe reintentar a ciegas.
+        is SSLPeerUnverifiedException, is SSLHandshakeException -> BackendErrorInfo(null, UNTRUSTED_SERVER, isNetworkError = true)
         is InterruptedIOException -> BackendErrorInfo(null, TIMEOUT, isNetworkError = true)
         is IOException -> BackendErrorInfo(null, OFFLINE, isNetworkError = true)
         is SafeUserMessage -> BackendErrorInfo(null, exception.message ?: UNEXPECTED)

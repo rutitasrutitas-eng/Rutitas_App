@@ -24,6 +24,15 @@ class RecurringPortConfigurationTest {
                 assertFalse(BuildConfig::class.java.getField("RECURRING_WRITES_ENABLED").getBoolean(null))
                 return
             }
+            // labInt04 (INT04): Backend local 8082 sin lecturas recurrentes ni DEMO.
+            "labInt04" -> {
+                assertEquals(8082, URI(BuildConfig.BACKEND_BASE_URL).port)
+                assertEquals(BuildConfig.BACKEND_BASE_URL, BuildConfig.RECURRING_BASE_URL)
+                assertEquals(BuildConfig.RECURRING_BASE_URL, BuildConfig.RECURRING_BACKEND_BASE_URL)
+                assertFalse(BuildConfig.RECURRING_READS_ENABLED)
+                assertFalse(BuildConfig.DEMO_MODE)
+                return
+            }
             "debug", "release" -> {
                 assertFalse(BuildConfig.RECURRING_READS_ENABLED)
                 return

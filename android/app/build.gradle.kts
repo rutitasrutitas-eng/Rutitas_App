@@ -69,6 +69,11 @@ android {
         // Modo DEMO: todo funciona con datos locales (Room). Cambiar a false al tener backend.
         buildConfigField("boolean", "DEMO_MODE", "true")
         buildConfigField("boolean", "RECURRING_READS_ENABLED", "false")
+        // ANDROID-071.21: pinning solo en laboratorio y solo con los dos pines de Seguridad.
+        buildConfigField("boolean", "CERT_PINNING_ENABLED", "false")
+        // Contratos preparados con acciones apagadas (Mark): borrar cuenta v0.4 y vehiculos 018.
+        buildConfigField("boolean", "ACCOUNT_DELETION_ENABLED", "false")
+        buildConfigField("boolean", "VEHICLE_READS_ENABLED", "false")
         buildConfigField("boolean", "RECURRING_WRITES_ENABLED", "false")
         buildConfigField("boolean", "ALLOW_SYNTHETIC_REGISTRATION", "false")
         buildConfigField("String", "BACKEND_BASE_URL", "\"$backendBaseUrl\"")
@@ -271,6 +276,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.mockito:mockito-core:5.14.2")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    testImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:core:1.6.1")

@@ -12,6 +12,8 @@ import mx.edu.uttt.rutitas.database.*
 import mx.edu.uttt.rutitas.network.ApiService
 import mx.edu.uttt.rutitas.network.BackendApiService
 import mx.edu.uttt.rutitas.network.BackendRecurringApiService
+import mx.edu.uttt.rutitas.network.CertificatePinning
+import mx.edu.uttt.rutitas.network.LabCertificatePins
 import mx.edu.uttt.rutitas.network.MapsMockApiService
 import mx.edu.uttt.rutitas.repository.CandidateRecurringReadAccess
 import mx.edu.uttt.rutitas.network.BackendAuthInterceptor
@@ -53,6 +55,14 @@ object NetworkModule {
         .addInterceptor(HttpLoggingInterceptor().apply {
             level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BASIC else HttpLoggingInterceptor.Level.NONE
         })
+        .apply {
+            // Todos los clientes derivan de este con newBuilder(), asi heredan el pinning.
+            CertificatePinning.pinnerFor(
+                BuildConfig.BACKEND_BASE_URL,
+                LabCertificatePins.ALL,
+                BuildConfig.CERT_PINNING_ENABLED
+            )?.let(::certificatePinner)
+        }
         .build()
 
     @Provides @Singleton
