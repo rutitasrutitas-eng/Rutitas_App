@@ -1,0 +1,42 @@
+# DELETE-001 V2 — Android (eliminación inmediata de cuenta)
+
+| Dato | Valor |
+|---|---|
+| Decisión | DEC-DELETE-002 (Coordinación): eliminación inmediata, definitiva y en cascada, sin periodo de gracia |
+| Contrato | OpenAPI v0.5.2 (Backend, PR #26) — `DELETE /api/v1/users/me` + `X-Confirm-Account-Deletion: true` |
+| Rama | `feature/android-delete-001-v2` (separada del candidato de la corrida conectada) |
+| Estado | PASS_LOCAL con servidor simulado · conectado: NOT_RUN · bandera `ACCOUNT_DELETION_ENABLED=false` en todas las variantes |
+
+## Qué cambia respecto al contrato 0.4
+
+Se retiraron la eliminación programada, los 7 días de gracia, la credencial de recuperación, la consulta de estado y la cancelación. No queda ningún texto sobre periodo de espera ni recuperación de cuenta (lo comprueba una prueba).
+
+## Flujo
+
+1. El usuario pulsa «Eliminar cuenta». No se envía nada.
+2. Advertencia: «¿Estás seguro de que deseas eliminar tu cuenta? Esta acción es permanente e irreversible. Se eliminarán tu cuenta y los datos personales asociados. No podrás recuperar tu información». Botones «Cancelar» y «Eliminar definitivamente».
+3. Al confirmar: estado «Eliminando tu cuenta…» (diálogo que no se puede cerrar) y una sola solicitud, sin reintentos.
+4. Resultado:
+
+| Respuesta | Android | Sesión local | Datos locales | Mensaje |
+|---|---|---|---|---|
+| 204 | `Deleted` | Se cierra | Se borran (tokens, sesión y limpieza por cuenta) | «Tu cuenta ha sido eliminada correctamente.» → login |
+| 400 | `InvalidConfirmation` | Se conserva | Sin cambio | Confirmación requerida |
+| 401 | `SessionInvalid` | Se cierra | Sin borrado de cuenta | «Tu sesión ya no es válida…» → login (no afirma borrado) |
+| 409 | `Conflict` | Se conserva | Sin cambio | «Tu cuenta no se modificó…» |
+| 429 | `RateLimited` | Se conserva | Sin cambio | Espera con Retry-After |
+| 503 / timeout / sin conexión / 2xx distinto de 204 | `Uncertain` | Se cierra | Sin borrado de cuenta | «No pudimos confirmar la eliminación… inicia sesión para verificar» → login |
+
+Una respuesta atrasada no cierra la sesión de otra cuenta que se haya iniciado mientras tanto (se compara la cuenta y la revisión de sesión).
+
+## Pruebas (servidor simulado, cuentas sintéticas)
+
+- `AccountDeletionRepositoryTest` (12): deshabilitado, sin confirmación, sin sesión, 204 (método, ruta, encabezados, sin cuerpo, limpieza), 400, 401, 409, 429 con Retry-After, 503 sin reintento, conexión perdida sin reintento, 200 inesperado y respuesta atrasada con cambio de cuenta.
+- `AccountDeletionViewModelTest` (10): cancelar, confirmar sin advertencia, éxito solo con 204, doble pulsación, 503, sin conexión, 401, 409, función deshabilitada y textos sin periodo de gracia.
+
+## Pendiente (no acreditado)
+
+- Integración en la pantalla de perfil y en DI con la limpieza local completa (fotos privadas, intenciones de reserva y cachés) detrás de la bandera.
+- Validación conectada con Backend en Testing y cuentas sintéticas (ventana autorizada por Seguridad).
+- Mecanismo durable para resolver respuestas inciertas (Backend y Seguridad).
+- Actualización visible de viajes y capacidad en la app de otros usuarios (depende del borrado en cascada de Backend).
