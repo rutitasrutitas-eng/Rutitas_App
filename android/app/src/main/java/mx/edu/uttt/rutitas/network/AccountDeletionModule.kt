@@ -52,13 +52,15 @@ object AccountDeletionModule {
     @Singleton
     fun localAccountDataCleaner(
         @ApplicationContext context: Context,
-        bookingIntents: BackendBookingIntentStore
-    ): LocalAccountDataCleaner = LocalAccountDataCleaner { accountId ->
+        bookingIntents: BackendBookingIntentStore,
+        session: BackendSessionState
+    ): LocalAccountDataCleaner = BackendAccountLocalDataCleaner(
         // Tokens y sesion ya los limpia AccountDeletionRepository con el 204.
-        // Aqui: intencion de reserva pendiente de ESA cuenta y caches del dispositivo.
-        runCatching { bookingIntents.clearIfOwnedBy(accountId) }
-        runCatching { context.cacheDir.listFiles()?.forEach { it.deleteRecursively() } }
-    }
+        // DELETE-ANDROID-OBS-01: solo datos de ESA cuenta; nunca todo cacheDir.
+        photoTempDir = java.io.File(context.cacheDir, "photos"),
+        clearBookingIntent = { accountId -> bookingIntents.clearIfOwnedBy(accountId) },
+        anotherSessionActive = { session.user.value != null }
+    )
 
     @Provides
     @Singleton
