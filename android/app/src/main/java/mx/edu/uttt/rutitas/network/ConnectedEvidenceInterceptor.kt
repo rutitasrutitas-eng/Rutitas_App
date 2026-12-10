@@ -30,7 +30,7 @@ class ConnectedEvidenceInterceptor(
         val account = request.tag(BackendSessionBinding::class.java)?.accountId
             ?: session.user.value?.id
         val started = nowMillis()
-        val path = request.url.encodedPath + (request.url.encodedQuery?.let { "?$it" } ?: "")
+        val path = request.url.encodedPath + safeQuery(request.url)
         val response = try {
             chain.proceed(request)
         } catch (e: java.io.IOException) {
@@ -87,7 +87,18 @@ class ConnectedEvidenceInterceptor(
         append(" ms=").append(elapsed)
     }
 
+    /** Solo valores de paginacion, alcance y fechas; cualquier otro valor (direccion, coordenadas) se oculta. */
+    private fun safeQuery(url: okhttp3.HttpUrl): String {
+        if (url.querySize == 0) return ""
+        return "?" + (0 until url.querySize).joinToString("&") { i ->
+            val name = url.queryParameterName(i)
+            val value = if (name in VISIBLE_QUERY) url.queryParameterValue(i).orEmpty() else "*"
+            "$name=$value"
+        }
+    }
+
     companion object {
+        private val VISIBLE_QUERY = setOf("scope", "page", "pageSize", "from", "to")
         const val TAG = "RutitasEvidence"
         private const val MAX_PEEK = 512L * 1024L
         private const val MAX_IDS = 8

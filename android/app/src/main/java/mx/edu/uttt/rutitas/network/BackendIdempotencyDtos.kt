@@ -16,4 +16,6 @@ data class BackendIdempotencyIssueResultDto(
     val idempotencyKey: String,
     val issuedAtUtc: String,
     val admissionExpiresAtUtc: String
-)
+) {
+    override fun toString(): String = "BackendIdempotencyIssueResultDto([redacted])"
+}

@@ -179,7 +179,7 @@ class PrivatePhotoStore @Inject constructor(@ApplicationContext private val cont
             "Version de fotos no disponible."
         }
         writeGuard(userId, PhotoGuard(current.version + 1L, true))
-        AtomicFile(File(dir, "profile_${userId}.jpg")).delete()
+        deleteAtomic(File(dir, "profile_${userId}.jpg"))
         deleteForUser(userId)
     }
 
@@ -206,7 +206,7 @@ class PrivatePhotoStore @Inject constructor(@ApplicationContext private val cont
 
     fun delete(key: String) = synchronized(diskLock) {
         if (validKey.matches(key)) {
-            AtomicFile(File(dir, "$key.jpg")).delete()
+            deleteAtomic(File(dir, "$key.jpg"))
             // Un guardado iniciado antes del borrado no debe recrear la foto.
             lastWriteTicket[key] = writeTickets.incrementAndGet()
         }
@@ -229,13 +229,25 @@ class PrivatePhotoStore @Inject constructor(@ApplicationContext private val cont
             }
             ?.distinct()
             ?.forEach { baseName ->
-                AtomicFile(File(dir, baseName)).delete()
+                deleteAtomic(File(dir, baseName))
             }
     }
 
     /** Exclusivamente para reinicialización explícita de datos de prueba; NO usar en baja de cuenta. */
     fun deleteAll() = synchronized(diskLock) {
         dir.listFiles()?.forEach { it.delete() }
+    }
+
+    /**
+     * android.util.AtomicFile.delete() solo borra el archivo y su .bak antes de Android 11;
+     * desde Android 11 tambien borra el .new. Se borran los tres en todas las versiones
+     * para que una baja o un cambio de cuenta no deje copias temporales de fotos
+     * (hallazgo en Huawei STK-LX3, Android 10).
+     */
+    private fun deleteAtomic(base: File) {
+        AtomicFile(base).delete()
+        File(base.path + ".new").delete()
+        File(base.path + ".bak").delete()
     }
 
     private fun open(source: Any): InputStream? = when (source) {

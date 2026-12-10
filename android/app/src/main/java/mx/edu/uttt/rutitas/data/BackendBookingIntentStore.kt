@@ -39,7 +39,9 @@ data class PendingBackendBookingIntent(
     val admissionExpiresAtUtc: String? = null,
     /** Missing in the original encrypted v1 record; retained as a compatible default. */
     val protocol: String = "BOOKING_V1"
-)
+) {
+    override fun toString(): String = "PendingBackendBookingIntent(state=$state, protocol=$protocol, [redacted])"
+}
 
 @Singleton
 class BackendBookingIntentStore @Inject constructor(

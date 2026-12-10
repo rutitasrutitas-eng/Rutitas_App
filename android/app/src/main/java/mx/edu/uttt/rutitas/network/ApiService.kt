@@ -10,5 +10,9 @@ interface ApiService {
     @POST("auth/login") suspend fun login(@Body body: LoginRequest): LoginResponse
 }
 
-data class LoginRequest(val email: String, val password: String)
-data class LoginResponse(val token: String, val name: String, val email: String)
+data class LoginRequest(val email: String, val password: String) {
+    override fun toString(): String = "LoginRequest([redacted])"
+}
+data class LoginResponse(val token: String, val name: String, val email: String) {
+    override fun toString(): String = "LoginResponse([redacted])"
+}

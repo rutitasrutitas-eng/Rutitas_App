@@ -89,6 +89,10 @@ object NetworkModule {
     ): BackendApiService {
         val backendClient = client.newBuilder()
             .callTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
+            // Login, registro y perfil: sin redirecciones ni reintentos, como los demas clientes (control 10).
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .retryOnConnectionFailure(false)
             .addInterceptor(authInterceptor)
             .addInterceptor(unauthorizedInterceptor)
             .build()

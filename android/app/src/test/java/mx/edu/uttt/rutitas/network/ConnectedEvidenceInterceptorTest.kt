@@ -50,6 +50,14 @@ class ConnectedEvidenceInterceptorTest {
             .forEach { assertFalse("Fuga '$it': $line", line.contains(it)) }
     }
 
+    @Test fun queryValuesOtherThanPagingAreHidden() {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"items":[],"total":0}"""))
+        get("/api/v1/maps/geocode?q=Calle%20Privada%2012&latitude=19.43&longitude=-99.13&page=1")
+        val line = lines.single()
+        assertTrue(line, line.contains("path=/api/v1/maps/geocode?q=*&latitude=*&longitude=*&page=1"))
+        listOf("Calle", "19.43", "-99.13").forEach { assertFalse("Fuga '$it': $line", line.contains(it)) }
+    }
+
     @Test fun missingCacheControlIsReported() {
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"items":[],"total":0}"""))
         get("/api/v1/published-routes")
