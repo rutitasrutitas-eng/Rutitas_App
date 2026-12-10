@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -154,9 +155,10 @@ class BackendRecurringAccountSwitchUiTest {
             assertTrue("A publications missing; error=${vm.uiState.value.errorMessage}; requests=${f.server.requestCount}", vm.uiState.value.publications.any { it.origin.name == "A_ROUTE_CANARY" })
             compose.onNodeWithText("A_ROUTE_CANARY", substring = true).assertExists()
             // Sincronizacion: el boton solo se habilita cuando la VM no esta cargando.
-            // En el emulador de CI (#114) el clic podia llegar con el boton deshabilitado y se perdia.
+            // CI #117 (pixel_5, API 35): loading=false, selected=null, requests=1 => el clic no llego al boton,
+            // que quedaba fuera del area visible de la LazyColumn. Se desplaza hasta el antes de pulsarlo.
             compose.waitUntil(10_000) { !vm.uiState.value.loading }
-            compose.onNodeWithText("Ver proximas salidas").assertIsEnabled().performClick()
+            compose.onNodeWithText("Ver proximas salidas").assertIsEnabled().performScrollTo().performClick()
             waitWithDiagnostics("A trips", vm, f) { !vm.uiState.value.loading && (vm.uiState.value.trips.isNotEmpty() || vm.uiState.value.errorMessage != null) }
             assertTrue("A trips missing; error=${vm.uiState.value.errorMessage}; requests=${f.server.requestCount}", vm.uiState.value.trips.any { it.serviceDate == "A_TRIP_CANARY" })
             vm.loadDriverBookings("trip-a")
