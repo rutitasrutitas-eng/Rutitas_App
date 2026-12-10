@@ -54,7 +54,10 @@ object NetworkModule {
     @Provides @Singleton
     fun okHttp(session: mx.edu.uttt.rutitas.data.BackendSessionState): OkHttpClient = OkHttpClient.Builder()
         .addInterceptor(HttpLoggingInterceptor().apply {
-            level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BASIC else HttpLoggingInterceptor.Level.NONE
+            // labAzureReads usa solo el registro de evidencia con lista cerrada de campos: el BASIC
+            // escribiria URL completas con host y consulta (ajuste 4 de Coordinacion).
+            level = if (BuildConfig.DEBUG && !BuildConfig.CONNECTED_EVIDENCE_LOG) HttpLoggingInterceptor.Level.BASIC
+            else HttpLoggingInterceptor.Level.NONE
         })
         .apply {
             // Todos los clientes derivan de este con newBuilder(), asi heredan el pinning.

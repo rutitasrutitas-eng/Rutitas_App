@@ -58,6 +58,34 @@ class ConnectedEvidenceInterceptorTest {
         listOf("Calle", "19.43", "-99.13").forEach { assertFalse("Fuga '$it': $line", line.contains(it)) }
     }
 
+    @Test fun everyLineUsesOnlyTheClosedListOfFields() {
+        server.enqueue(MockResponse().setResponseCode(200).addHeader("Cache-Control", "no-store")
+            .setBody("""{"items":[{"publishedRouteId":"pub_1"}],"total":1,"projection":"public"}"""))
+        server.enqueue(MockResponse().setResponseCode(401).addHeader("X-Debug", "interno"))
+        get("/api/v1/published-routes?scope=visible&page=1")
+        get("/api/v1/users/me")
+        assertEquals(2, lines.size)
+        lines.forEach { line ->
+            val keys = line.split(" ").map { it.substringBefore("=") }.toSet()
+            assertTrue("Campos no permitidos en: $line", ConnectedEvidenceInterceptor.FIELDS.containsAll(keys))
+            assertFalse(line, line.contains("X-Debug") || line.contains("interno"))
+        }
+    }
+
+    @Test fun pathSegmentsThatAreNotSyntheticIdsAreHidden() {
+        server.enqueue(MockResponse().setResponseCode(404))
+        get("/api/v1/users/persona@example.invalid/fotos")
+        val line = lines.single()
+        assertTrue(line, line.contains("path=/api/v1/users/*/fotos"))
+        assertFalse(line, line.contains("persona"))
+    }
+
+    @Test fun unusualCacheControlValuesAreMasked() {
+        server.enqueue(MockResponse().setResponseCode(200).addHeader("Cache-Control", "private; nota=\"cuenta 12\"").setBody("{}"))
+        get("/api/v1/published-routes")
+        assertTrue(lines.single(), lines.single().contains("cacheControl=*"))
+    }
+
     @Test fun missingCacheControlIsReported() {
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"items":[],"total":0}"""))
         get("/api/v1/published-routes")
