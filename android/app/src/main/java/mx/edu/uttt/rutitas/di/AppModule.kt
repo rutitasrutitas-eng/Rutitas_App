@@ -59,7 +59,8 @@ object NetworkModule {
             if (BuildConfig.LAB_READ_ONLY_GUARD) addInterceptor(
                 // Origen estricto: HTTPS al host de Testing autorizado; si la URL no es valida, bloquea todo.
                 mx.edu.uttt.rutitas.network.LabReadOnlyGuardInterceptor(
-                    okhttp3.HttpUrl.Companion.run { BuildConfig.BACKEND_BASE_URL.toHttpUrlOrNull() }
+                    okhttp3.HttpUrl.Companion.run { BuildConfig.BACKEND_BASE_URL.toHttpUrlOrNull() },
+                    profile = mx.edu.uttt.rutitas.network.LabGuardProfile.from(BuildConfig.LAB_GUARD_PROFILE)
                 )
             )
         }

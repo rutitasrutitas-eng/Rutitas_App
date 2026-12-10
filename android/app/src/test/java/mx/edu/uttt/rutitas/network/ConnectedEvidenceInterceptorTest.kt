@@ -112,6 +112,9 @@ class ConnectedEvidenceInterceptorTest {
     }
 
     @Test fun onlyTheConnectedLabVariantEnablesTheLog() {
-        assertEquals(BuildConfig.BUILD_TYPE == "labAzureReads", BuildConfig.CONNECTED_EVIDENCE_LOG)
+        assertEquals(
+            BuildConfig.BUILD_TYPE == "labAzureReads" || BuildConfig.BUILD_TYPE == "labAzureMapsQa",
+            BuildConfig.CONNECTED_EVIDENCE_LOG
+        )
     }
 }

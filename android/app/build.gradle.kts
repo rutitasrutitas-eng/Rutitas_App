@@ -29,6 +29,16 @@ val azureTestingBaseUrl = System.getenv("RUTITAS_TESTING_URL")
         "RUTITAS_TESTING_URL",
         "https://example.invalid/api/v1/"
     )
+// URL HTTPS de la revision Maps QA de Azure Testing (MAPS-001). Se define fuera de Git.
+val mapsQaBaseUrl = System.getenv("RUTITAS_MAPSQA_URL")
+    ?.takeIf { it.isNotBlank() }
+    ?: localProps.getProperty(
+        "RUTITAS_MAPSQA_URL",
+        "https://example.invalid/api/v1/"
+    )
+require(mapsQaBaseUrl.startsWith("https://") && mapsQaBaseUrl.endsWith("/api/v1/")) {
+    "RUTITAS_MAPSQA_URL debe usar HTTPS y terminar en /api/v1/"
+}
 val labInt05RecurringHostBaseUrl = "http://10.0.2.2:8086/"
 val labInt05MapsHostBaseUrl = "http://10.0.2.2:8087/"
 
@@ -75,6 +85,10 @@ android {
         buildConfigField("boolean", "ACCOUNT_DELETION_ENABLED", "false")
         // Candado de solo lectura de red y de interfaz; solo se activa en labAzureReads.
         buildConfigField("boolean", "LAB_READ_ONLY_GUARD", "false")
+        // Perfil del candado: SEVEN_READS (corrida de lecturas) o MAPS_QA (ventana de mapas).
+        buildConfigField("String", "LAB_GUARD_PROFILE", "\"SEVEN_READS\"")
+        // Proveedor real de mapas a traves del Backend: solo labAzureMapsQa.
+        buildConfigField("boolean", "MAPS_REAL_ENABLED", "false")
         buildConfigField("boolean", "VEHICLE_READS_ENABLED", "false")
         // ANDROID-071.22: registro de evidencia sin secretos para ventanas conectadas autorizadas.
         buildConfigField("boolean", "CONNECTED_EVIDENCE_LOG", "false")
@@ -197,6 +211,23 @@ android {
             buildConfigField("String", "MAPS_MOCK_BASE_URL", "\"$azureTestingBaseUrl\"")
             buildConfigField("boolean", "CONNECTED_EVIDENCE_LOG", "true")
             buildConfigField("boolean", "LAB_READ_ONLY_GUARD", "true")
+        }
+        // MAPS-001: validacion de Azure Maps real en la revision Maps QA. Solo las 4 operaciones
+        // de mapas, login, logout y users/me; todo lo demas lo bloquea el candado antes de la red.
+        create("labAzureMapsQa") {
+            initWith(getByName("labAzureReads"))
+            applicationIdSuffix = ".mapsreal"
+            versionNameSuffix = "-mapsreal"
+            buildConfigField("boolean", "RECURRING_READS_ENABLED", "false")
+            buildConfigField("boolean", "ENABLE_MAPS_MOCK", "false")
+            buildConfigField("boolean", "MAPS_REAL_ENABLED", "true")
+            buildConfigField("String", "LAB_GUARD_PROFILE", "\"MAPS_QA\"")
+            buildConfigField("boolean", "LAB_READ_ONLY_GUARD", "true")
+            buildConfigField("boolean", "CONNECTED_EVIDENCE_LOG", "true")
+            buildConfigField("String", "BACKEND_BASE_URL", "\"$mapsQaBaseUrl\"")
+            buildConfigField("String", "RECURRING_BASE_URL", "\"$mapsQaBaseUrl\"")
+            buildConfigField("String", "RECURRING_BACKEND_BASE_URL", "\"$mapsQaBaseUrl\"")
+            buildConfigField("String", "MAPS_MOCK_BASE_URL", "\"$mapsQaBaseUrl\"")
         }
         create("labMapsQa") {
             initWith(getByName("labInt05"))

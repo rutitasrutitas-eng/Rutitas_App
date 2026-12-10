@@ -115,6 +115,11 @@ fun AppNavHost() {
                 )
             }
         }
+        if (mx.edu.uttt.rutitas.BuildConfig.MAPS_REAL_ENABLED) {
+            composable("backend_maps_qa") {
+                mx.edu.uttt.rutitas.maps.MapsQaCheckScreen(onBack = { nav.popBackStack() })
+            }
+        }
         composable("backend_profile") {
             BackendProfileScreen(
                 onBack = { nav.popBackStack() }
@@ -126,6 +131,7 @@ fun AppNavHost() {
                 onOpenRoutes = { nav.navigate("backend_routes") },
                 onOpenBookings = { nav.navigate("backend_my_bookings") },
                 onOpenMaps = { nav.navigate("backend_maps_mock") },
+                onOpenMapsQa = { nav.navigate("backend_maps_qa") },
                 onLoggedOut = {
                     nav.navigate(Routes.LOGIN) {
                         popUpTo("backend_home") { inclusive = true }

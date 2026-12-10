@@ -15,6 +15,7 @@ fun BackendHomeScreen(
     onOpenRoutes: () -> Unit,
     onOpenBookings: () -> Unit,
     onOpenMaps: () -> Unit,
+    onOpenMapsQa: () -> Unit = {},
     onOpenProfile: () -> Unit,
     onLoggedOut: () -> Unit,
     vm: BackendHomeViewModel = hiltViewModel()
@@ -69,6 +70,15 @@ fun BackendHomeScreen(
                     enabled = !ui.loading
                 ) {
                     Text("Mis reservaciones")
+                }
+
+                if (mx.edu.uttt.rutitas.BuildConfig.MAPS_REAL_ENABLED) {
+                    OutlinedButton(
+                        onClick = onOpenMapsQa,
+                        enabled = !ui.loading
+                    ) {
+                        Text("Mapas reales - validación QA")
+                    }
                 }
 
                 if (mx.edu.uttt.rutitas.BuildConfig.ENABLE_MAPS_MOCK) {
