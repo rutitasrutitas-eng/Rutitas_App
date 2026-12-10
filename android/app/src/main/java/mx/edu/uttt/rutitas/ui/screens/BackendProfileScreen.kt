@@ -51,6 +51,11 @@ fun BackendProfileScreen(
                 Text("Consultando perfil del servidor...")
             } else if (user == null) {
                 Text("No hay una sesion activa.")
+            } else if (mx.edu.uttt.rutitas.BuildConfig.LAB_READ_ONLY_GUARD) {
+                // Variante de solo lectura: se muestra el perfil sin opciones para modificarlo.
+                Text("Correo: ${user?.email.orEmpty()}")
+                Text("Nombre: ${ui.displayName}")
+                Text("Edicion de perfil deshabilitada en esta variante de solo lectura.")
             } else {
                 Text("Correo: ${user?.email.orEmpty()}")
 

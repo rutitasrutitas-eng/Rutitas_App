@@ -55,6 +55,8 @@ object BackendErrorHandler {
         is CharacterCodingException -> BackendErrorInfo(null, INVALID_RESPONSE)
         // Pinning o cadena TLS no confiable: no es falta de conexion ni se debe reintentar a ciegas.
         is SSLPeerUnverifiedException, is SSLHandshakeException -> BackendErrorInfo(null, UNTRUSTED_SERVER, isNetworkError = true)
+        // Candado de solo lectura (labAzureReads): no es falta de conexion.
+        is LabReadOnlyBlockedException -> BackendErrorInfo(null, exception.message ?: UNEXPECTED)
         is InterruptedIOException -> BackendErrorInfo(null, TIMEOUT, isNetworkError = true)
         is IOException -> BackendErrorInfo(null, OFFLINE, isNetworkError = true)
         is SafeUserMessage -> BackendErrorInfo(null, exception.message ?: UNEXPECTED)

@@ -53,6 +53,11 @@ object NetworkModule {
 
     @Provides @Singleton
     fun okHttp(session: mx.edu.uttt.rutitas.data.BackendSessionState): OkHttpClient = OkHttpClient.Builder()
+        .apply {
+            // Solo labAzureReads: primero el candado; lo prohibido no sale del dispositivo.
+            // Todos los clientes derivan de este con newBuilder(), asi lo heredan.
+            if (BuildConfig.LAB_READ_ONLY_GUARD) addInterceptor(mx.edu.uttt.rutitas.network.LabReadOnlyGuardInterceptor())
+        }
         .addInterceptor(HttpLoggingInterceptor().apply {
             // labAzureReads usa solo el registro de evidencia con lista cerrada de campos: el BASIC
             // escribiria URL completas con host y consulta (ajuste 4 de Coordinacion).
