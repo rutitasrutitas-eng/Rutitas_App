@@ -34,9 +34,15 @@ Una respuesta atrasada no cierra la sesión de otra cuenta que se haya iniciado 
 - `AccountDeletionRepositoryTest` (12): deshabilitado, sin confirmación, sin sesión, 204 (método, ruta, encabezados, sin cuerpo, limpieza), 400, 401, 409, 429 con Retry-After, 503 sin reintento, conexión perdida sin reintento, 200 inesperado y respuesta atrasada con cambio de cuenta.
 - `AccountDeletionViewModelTest` (10): cancelar, confirmar sin advertencia, éxito solo con 204, doble pulsación, 503, sin conexión, 401, 409, función deshabilitada y textos sin periodo de gracia.
 
+## Integración en Perfil y DI (detrás de la bandera)
+
+- `AccountDeletionModule` (Hilt): cliente sin reintentos ni redirecciones, interceptores de sesión y de 401, y repositorio con `enabled = ACCOUNT_DELETION_ENABLED && !DEMO_MODE`.
+- Limpieza local con 204: tokens y sesión (repositorio), la intención de reserva pendiente **solo si pertenece a la cuenta eliminada** (`BackendBookingIntentStore.clearIfOwnedBy`; si no puede leerla, no borra) y las cachés de la app.
+- Perfil muestra la sección «Eliminar cuenta» solo con la bandera encendida, nunca en la variante de solo lectura. Al terminar (204 o sesión cerrada) navega al login y limpia la pila.
+- `AccountDeletionFlagTest`: la bandera sigue en `false` en todas las variantes.
+
 ## Pendiente (no acreditado)
 
-- Integración en la pantalla de perfil y en DI con la limpieza local completa (fotos privadas, intenciones de reserva y cachés) detrás de la bandera.
 - Validación conectada con Backend en Testing y cuentas sintéticas (ventana autorizada por Seguridad).
 - Mecanismo durable para resolver respuestas inciertas (Backend y Seguridad).
 - Actualización visible de viajes y capacidad en la app de otros usuarios (depende del borrado en cascada de Backend).

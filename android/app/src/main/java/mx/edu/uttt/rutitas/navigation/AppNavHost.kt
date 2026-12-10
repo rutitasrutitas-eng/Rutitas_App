@@ -117,7 +117,14 @@ fun AppNavHost() {
         }
         composable("backend_profile") {
             BackendProfileScreen(
-                onBack = { nav.popBackStack() }
+                onBack = { nav.popBackStack() },
+                // DELETE-001 V2: tras 204 o sesion cerrada, volver al login sin pila previa.
+                onAccountDeleted = {
+                    nav.navigate(Routes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
             )
         }
         composable("backend_home") {

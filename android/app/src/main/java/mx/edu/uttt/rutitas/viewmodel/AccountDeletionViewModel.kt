@@ -2,6 +2,7 @@ package mx.edu.uttt.rutitas.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -10,6 +11,7 @@ import mx.edu.uttt.rutitas.network.AccountDeletionMessages
 import mx.edu.uttt.rutitas.network.AccountDeletionRepository
 import mx.edu.uttt.rutitas.network.BackendErrorHandler
 import mx.edu.uttt.rutitas.network.DeletionOutcome
+import javax.inject.Inject
 
 /** Estados de la pantalla de eliminacion inmediata de cuenta (DELETE-001 V2). */
 sealed interface AccountDeletionUiState {
@@ -24,7 +26,8 @@ sealed interface AccountDeletionUiState {
     data class Error(val message: String) : AccountDeletionUiState
 }
 
-class AccountDeletionViewModel(
+@HiltViewModel
+class AccountDeletionViewModel @Inject constructor(
     private val repository: AccountDeletionRepository
 ) : ViewModel() {
 

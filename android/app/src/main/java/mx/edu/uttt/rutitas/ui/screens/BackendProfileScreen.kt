@@ -16,6 +16,7 @@ import mx.edu.uttt.rutitas.viewmodel.BackendProfileViewModel
 @Composable
 fun BackendProfileScreen(
     onBack: () -> Unit,
+    onAccountDeleted: () -> Unit = {},
     vm: BackendProfileViewModel = hiltViewModel()
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -125,6 +126,24 @@ fun BackendProfileScreen(
                 TextButton(onClick = vm::refresh) {
                     Text("Reintentar consulta")
                 }
+            }
+
+            // DELETE-001 V2: solo con ACCOUNT_DELETION_ENABLED (false en todas las variantes por ahora)
+            // y nunca en la variante de solo lectura.
+            if (mx.edu.uttt.rutitas.BuildConfig.ACCOUNT_DELETION_ENABLED &&
+                !mx.edu.uttt.rutitas.BuildConfig.LAB_READ_ONLY_GUARD &&
+                user != null
+            ) {
+                val deletionVm: mx.edu.uttt.rutitas.viewmodel.AccountDeletionViewModel = hiltViewModel()
+                val deletionState by deletionVm.state.collectAsStateWithLifecycle()
+                mx.edu.uttt.rutitas.ui.components.AccountDeletionSection(
+                    state = deletionState,
+                    onRequest = deletionVm::requestDeletion,
+                    onCancel = deletionVm::cancel,
+                    onConfirm = deletionVm::confirm,
+                    onDismissError = deletionVm::dismissError,
+                    onFinished = onAccountDeleted
+                )
             }
         }
     }
