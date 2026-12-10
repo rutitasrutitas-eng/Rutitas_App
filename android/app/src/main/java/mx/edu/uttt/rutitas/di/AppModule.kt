@@ -13,6 +13,7 @@ import mx.edu.uttt.rutitas.network.ApiService
 import mx.edu.uttt.rutitas.network.BackendApiService
 import mx.edu.uttt.rutitas.network.BackendRecurringApiService
 import mx.edu.uttt.rutitas.network.CertificatePinning
+import mx.edu.uttt.rutitas.network.ConnectedEvidenceInterceptor
 import mx.edu.uttt.rutitas.network.LabCertificatePins
 import mx.edu.uttt.rutitas.network.MapsMockApiService
 import mx.edu.uttt.rutitas.repository.CandidateRecurringReadAccess
@@ -51,7 +52,7 @@ object NetworkModule {
         CandidateRecurringReadAccess { BuildConfig.DEBUG && !BuildConfig.DEMO_MODE && BuildConfig.RECURRING_READS_ENABLED }
 
     @Provides @Singleton
-    fun okHttp(): OkHttpClient = OkHttpClient.Builder()
+    fun okHttp(session: mx.edu.uttt.rutitas.data.BackendSessionState): OkHttpClient = OkHttpClient.Builder()
         .addInterceptor(HttpLoggingInterceptor().apply {
             level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BASIC else HttpLoggingInterceptor.Level.NONE
         })
@@ -62,6 +63,10 @@ object NetworkModule {
                 LabCertificatePins.ALL,
                 BuildConfig.CERT_PINNING_ENABLED
             )?.let(::certificatePinner)
+        }
+        .apply {
+            // Solo labAzureReads: una linea de evidencia por solicitud, sin secretos ni cuerpos.
+            if (BuildConfig.CONNECTED_EVIDENCE_LOG) addInterceptor(ConnectedEvidenceInterceptor(session))
         }
         .build()
 

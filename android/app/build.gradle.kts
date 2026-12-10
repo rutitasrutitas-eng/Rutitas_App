@@ -74,6 +74,8 @@ android {
         // Contratos preparados con acciones apagadas (Mark): borrar cuenta v0.4 y vehiculos 018.
         buildConfigField("boolean", "ACCOUNT_DELETION_ENABLED", "false")
         buildConfigField("boolean", "VEHICLE_READS_ENABLED", "false")
+        // ANDROID-071.22: registro de evidencia sin secretos para ventanas conectadas autorizadas.
+        buildConfigField("boolean", "CONNECTED_EVIDENCE_LOG", "false")
         buildConfigField("boolean", "RECURRING_WRITES_ENABLED", "false")
         buildConfigField("boolean", "ALLOW_SYNTHETIC_REGISTRATION", "false")
         buildConfigField("String", "BACKEND_BASE_URL", "\"$backendBaseUrl\"")
@@ -189,6 +191,7 @@ android {
             buildConfigField("String", "RECURRING_BASE_URL", "\"$azureTestingBaseUrl\"")
             buildConfigField("String", "RECURRING_BACKEND_BASE_URL", "\"$azureTestingBaseUrl\"")
             buildConfigField("String", "MAPS_MOCK_BASE_URL", "\"$azureTestingBaseUrl\"")
+            buildConfigField("boolean", "CONNECTED_EVIDENCE_LOG", "true")
         }
         create("labMapsQa") {
             initWith(getByName("labInt05"))
