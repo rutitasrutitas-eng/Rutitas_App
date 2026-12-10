@@ -249,3 +249,40 @@ DaRa autorizó por escrito el experimento Android `labInt05` de conductor recurr
 ### Vigencia de la auditoría del PR #5 — 2026-12-09
 
 Las secciones del 2026-11-12 se conservan como registro histórico. Desde entonces el PR #4 se fusionó en `main` (`bcedcd2`), y la rama `feature/android-071-integracion-dara` fija por SHA las acciones de CI y CD (`73f7d90`, `a27c7fe`) y adjunta un SBOM CycloneDX al artefacto Release. Las protecciones de entornos y ramas en GitHub no se volvieron a verificar (NOT_RUN). Estado vigente: [vigencia del informe](docs/AUDITORIA_ANDROID_PLAY_INTERNAL.md#vigencia-de-este-informe--2026-12-09) y [seguridad DevSecOps](docs/SEGURIDAD_DEVSECOPS.md).
+
+
+## Cierre ANDROID-071, CI de GitHub y ramas experimentales — 2026-12-09/10
+
+Estados usados: PASS_LOCAL (máquina de Ame), PASS_DEVICE (teléfono físico), PASS_CI (GitHub Actions), PASS_CONNECTED (Azure real), BLOCKED y NOT_RUN. Ningún resultado se reclasifica sin evidencia.
+
+### Candidato estable — PR #20 (`feature/android-071-integracion-dara`, Draft)
+
+| SHA | Qué contiene | Evidencia |
+|---|---|---|
+| `3d76c58` | Pruebas UI con MockWebServer en HTTPS local | PASS_DEVICE: Huawei STK-LX3, Android 10, 172/172 instrumentadas |
+| `9a16556` | Estabilidad de pruebas en CI (`MapsRepositoryTest`, `BackendRecurringAccountSwitchUiTest`) y JaCoCo | PASS_CI: #118 push y #119 PR, 5/5 (documentos/secretos, CodeQL, SCA, Kotlin/Android, emulador) |
+| `36af94d` | Candado de solo lectura en `labAzureReads` (red e interfaz), a petición de Coordinación | PASS_LOCAL: 8/8 |
+| **`721fbfa`** | Candado endurecido: origen HTTPS, host y puerto exactos, prefijo `/api/v1/` al inicio | PASS_LOCAL: 12/12 en debug y en `labAzureReads`. PASS_CI: #122/#123. Dictamen favorable de Coordinación |
+
+- El candidato de la corrida conectada es `721fbfa`. La corrida sigue NOT_RUN: espera el preflight de Seguridad (Gateway OCI-001) y la ratificación de la hora.
+- En CI #121, CodeQL falló al descargar el plugin de Hilt 2.52, antes del análisis (fallo de red del runner). Se volvió a ejecutar sin cambiar dependencias.
+- Fallas de CI corregidas sin relajar aserciones:
+  - En #111/#112, la prueba combinada de timeout y desconexión dio `expected 2 but was 1`; se separó en dos pruebas con aserción exacta.
+  - En #117, el clic no llegaba porque el botón quedaba fuera del área visible en `pixel_5`; ahora se desplaza hasta él (diagnóstico `loading=false; selected=null; requests=1`).
+- Cobertura JaCoCo (unitarias, debug): 18.5 % de líneas en total; network 66 %, recurring/read 99 %, recurring/c08 95 %.
+- Revisión con los 5 subagentes de OpenCode (solo lectura): hallazgos de seguridad y otros 50, con triage humano en `docs/REVISIONES_AGENTES.md`. Los altos de alcance (INT-01, INT-02, INT-12 y SDD-01) se corrigieron con el candado.
+- Controles 16 a 20: BLOCKED. El pinning sigue apagado por indicación de Seguridad. Las 5 observaciones de CodeQL sobre pinning se revisan con Seguridad antes de cerrarse.
+
+### Ramas experimentales (separadas del PR #20; banderas apagadas)
+
+| Rama | SHA | Contrato | Evidencia | Conectado |
+|---|---|---|---|---|
+| `feature/android-delete-001-v2` (PR #21) | `0dd2499` | DELETE-001 V2, OpenAPI 0.5.2-candidate.cascade (eliminación inmediata, sin periodo de gracia) | PASS_LOCAL 22/22 · PASS_CI 5/5 | NOT_RUN |
+| `feature/android-ml04-recommendations` | `95f2d67` | ML04 0.1.0-lab, `POST /recommendations/routes`; `algorithmVersion` dinámico | PASS_LOCAL 19/19 · PASS_CI 5/5 (#125) | NOT_RUN (Backend publica `content-rules-v1`; `synthetic-logreg-v1` es candidato local) |
+| `feature/android-mapsqa-lab` | `e8fae23` | MAPS-001: variante `labAzureMapsQa`, candado con perfil `MAPS_QA` | PASS_LOCAL: candado 15/15 y regresión | BLOCKED: falta un acceso aislado a Maps QA (el ingreso es compartido con Privacy) |
+
+### Decisiones registradas
+- La IA solo ordena candidatos que Backend ya declaró elegibles. Android nunca envía candidatos ni presenta el resultado como productivo.
+- El candado de las 7 lecturas no se amplió para mapas: Maps QA usa un perfil y una variante propios.
+- Las URL de Testing y de Maps QA viven fuera de Git (variables de entorno). Las evidencias conectadas no registran tokens, host, consultas ni ubicaciones.
+- Gitleaks (v8.30.0, fijado por digest) se ejecuta antes de cada push. Sin force push ni merge desde Android.
