@@ -119,6 +119,9 @@ fun AppNavHost() {
             composable("backend_maps_qa") {
                 mx.edu.uttt.rutitas.maps.MapsQaCheckScreen(onBack = { nav.popBackStack() })
             }
+            composable("backend_trip_points") {
+                mx.edu.uttt.rutitas.maps.TripPointsScreen(onBack = { nav.popBackStack() })
+            }
         }
         composable("backend_profile") {
             BackendProfileScreen(
@@ -132,6 +135,7 @@ fun AppNavHost() {
                 onOpenBookings = { nav.navigate("backend_my_bookings") },
                 onOpenMaps = { nav.navigate("backend_maps_mock") },
                 onOpenMapsQa = { nav.navigate("backend_maps_qa") },
+                onOpenTripPoints = { nav.navigate("backend_trip_points") },
                 onLoggedOut = {
                     nav.navigate(Routes.LOGIN) {
                         popUpTo("backend_home") { inclusive = true }
