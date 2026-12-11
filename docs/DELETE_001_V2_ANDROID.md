@@ -61,8 +61,27 @@ Pruebas nuevas:
 
 La bandera solo se activa dentro de la prueba de pantalla mediante un parámetro. `ACCOUNT_DELETION_ENABLED` sigue en `false` en todas las variantes.
 
+## Opción A — reintento manual tras resultado incierto (laboratorio)
+
+Contrato de referencia: OpenAPI DELETE-001 v0.5.3 (d534a34, SHA-256 `fddd6f24…1618`). Tras un 503 la cuenta queda bloqueada y un JWT vigente de la misma versión solo autoriza un nuevo DELETE confirmado. Dictamen favorable de Seguridad (Uli) solo para laboratorio; ratificado por Coordinación (DaRa).
+
+| Situación | Android |
+|---|---|
+| 503, timeout del cliente (30 s), conexión perdida o 2xx distinto de 204 | Resultado incierto. **No** se borra el JWT: sigue cifrado con Android Keystore (`SecureTokenStore`) hasta su vencimiento original. Se guarda la marca `rutitas_deletion_pending` (solo el id de la cuenta). |
+| Mientras la cuenta actual tiene la marca | `DeletionPendingGuardInterceptor` bloquea **antes de la red** toda llamada salvo `DELETE /users/me` con `X-Confirm-Account-Deletion: true` y el login o registro públicos. |
+| Reintento | Solo manual: botón «Reintentar eliminación» y la misma advertencia con confirmación explícita. Nunca automático. Un envío por confirmación. |
+| 204 | Única confirmación: limpia el token, la sesión, los datos locales de esa cuenta y la marca. |
+| 401, o JWT vencido o perdido con la marca | Se cierra la sesión local y se muestra que no se puede confirmar ni reintentar desde la app. La marca se conserva: **no** se afirma el éxito. |
+| 400, 409 o 429 con la marca | La sesión, el JWT y la marca se conservan. |
+| La sesión cambió antes de enviar | La solicitud no salió; no se marca nada. |
+
+La marca y el bloqueo solo existen con `ACCOUNT_DELETION_ENABLED=true`, que sigue en `false` en todas las variantes, incluida Release.
+
+Pruebas: `AccountDeletionRepositoryTest`, `DeletionPendingGuardInterceptorTest`, `AccountDeletionViewModelTest` (locales) y `BackendAccountDeletionScreenUiTest` (dispositivo: 503 → reintento manual confirmado → 204).
+
 ## Pendiente (no acreditado)
 
+- Para habilitar fuera del laboratorio o en Release: mecanismo restringido de consulta o recuperación cuando el JWT vence o se pierde (Backend, Seguridad y Android).
+
 - Validación conectada con Backend en Testing y cuentas sintéticas (ventana autorizada por Seguridad).
-- Mecanismo durable para resolver respuestas inciertas (Backend y Seguridad).
 - Actualización visible de viajes y capacidad en la app de otros usuarios (depende del borrado en cascada de Backend).

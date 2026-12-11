@@ -62,18 +62,27 @@ object AccountDeletionModule {
         anotherSessionActive = { session.user.value != null }
     )
 
+    /** Opcion A: marca de eliminacion por confirmar. Sin la bandera no existe ninguna marca. */
+    @Provides
+    @Singleton
+    fun deletionPendingMarker(@ApplicationContext context: Context): DeletionPendingMarker =
+        if (BuildConfig.ACCOUNT_DELETION_ENABLED && !BuildConfig.DEMO_MODE) SharedPreferencesDeletionPendingMarker(context)
+        else NoDeletionPendingMarker
+
     @Provides
     @Singleton
     fun accountDeletionRepository(
         api: AccountDeletionApiService,
         session: BackendSessionState,
         tokenStore: SecureTokenStore,
+        pending: DeletionPendingMarker,
         cleaner: LocalAccountDataCleaner
     ): AccountDeletionRepository = AccountDeletionRepository(
         api = api,
         session = session,
         tokenStore = tokenStore,
         enabled = BuildConfig.ACCOUNT_DELETION_ENABLED && !BuildConfig.DEMO_MODE,
+        pending = pending,
         localCleaner = cleaner
     )
 }

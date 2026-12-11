@@ -34,6 +34,7 @@ class AccountDeletionRepositoryTest {
         Mockito.`when`(it.read()).thenReturn("synthetic-token-a")
     }
     private val cleaned = mutableListOf<String>()
+    private val pending = InMemoryDeletionPendingMarker()
 
     @After fun tearDown() = server.shutdown()
 
@@ -46,7 +47,7 @@ class AccountDeletionRepositoryTest {
         val api = Retrofit.Builder().baseUrl(server.url("/api/v1/")).client(client)
             .addConverterFactory(GsonConverterFactory.create()).build()
             .create(AccountDeletionApiService::class.java)
-        return AccountDeletionRepository(api, session, tokenStore, enabled) { cleaned += it }
+        return AccountDeletionRepository(api, session, tokenStore, enabled, pending) { cleaned += it }
     }
 
     private fun status(code: Int) = MockResponse().setResponseCode(code)
@@ -55,6 +56,14 @@ class AccountDeletionRepositoryTest {
         assertNotNull(session.user.value)
         Mockito.verify(tokenStore, Mockito.never()).clear()
         assertTrue(cleaned.isEmpty())
+    }
+
+    /** Opcion A: resultado incierto conserva sesion y JWT cifrado, marca la cuenta y no limpia datos. */
+    private fun assertKeptForManualRetry() {
+        assertEquals("acct-a", session.user.value?.id)
+        Mockito.verify(tokenStore, Mockito.never()).clear()
+        assertTrue("Sin 204 no se borran datos locales", cleaned.isEmpty())
+        assertEquals("acct-a", pending.pendingAccount())
     }
 
     private fun assertSessionClosedWithoutWipe() {
@@ -122,24 +131,96 @@ class AccountDeletionRepositoryTest {
         assertSessionKept()
     }
 
-    @Test fun http503IsUncertainClosesSessionAndIsNotRetried() = runBlocking {
+    @Test fun http503IsUncertainKeepsTokenForManualRetryAndIsNotRetried() = runBlocking {
         server.enqueue(status(503))
         assertEquals(DeletionOutcome.Uncertain, repository().deleteImmediately(userConfirmed = true))
-        assertSessionClosedWithoutWipe()
+        assertKeptForManualRetry()
+        assertEquals("Sin reintentos automaticos", 1, server.requestCount)
+    }
+
+    @Test fun lostConnectionIsUncertainKeepsTokenAndIsNotRetried() = runBlocking {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+        assertEquals(DeletionOutcome.Uncertain, repository().deleteImmediately(userConfirmed = true))
+        assertKeptForManualRetry()
         assertEquals(1, server.requestCount)
     }
 
-    @Test fun lostConnectionIsUncertainAndIsNotRetried() = runBlocking {
-        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+    @Test fun clientTimeoutIsUncertainKeepsTokenAndIsNotRetried() = runBlocking {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
         assertEquals(DeletionOutcome.Uncertain, repository().deleteImmediately(userConfirmed = true))
-        assertSessionClosedWithoutWipe()
+        assertKeptForManualRetry()
         assertEquals(1, server.requestCount)
     }
 
     @Test fun unexpected200IsNotTreatedAsDeletion() = runBlocking {
         server.enqueue(status(200).setBody("{}"))
         assertEquals(DeletionOutcome.Uncertain, repository().deleteImmediately(userConfirmed = true))
+        assertKeptForManualRetry()
+    }
+
+    @Test fun manualRetryAfter503SendsNewConfirmedDeleteWithSameTokenAnd204ClearsEverything() = runBlocking {
+        server.enqueue(status(503))
+        server.enqueue(status(204))
+        val repo = repository()
+        assertEquals(DeletionOutcome.Uncertain, repo.deleteImmediately(userConfirmed = true))
+        assertTrue(repo.pendingForCurrentAccount())
+
+        // Sin una nueva confirmacion no se envia nada.
+        assertEquals(DeletionOutcome.NotConfirmed, repo.deleteImmediately(userConfirmed = false))
+        assertEquals(1, server.requestCount)
+
+        assertEquals(DeletionOutcome.Deleted, repo.deleteImmediately(userConfirmed = true))
+        val first = server.takeRequest(2, TimeUnit.SECONDS)!!
+        val second = server.takeRequest(2, TimeUnit.SECONDS)!!
+        listOf(first, second).forEach {
+            assertEquals("DELETE", it.method)
+            assertEquals("/api/v1/users/me", it.requestUrl!!.encodedPath)
+            assertEquals("Bearer synthetic-token-a", it.getHeader("Authorization"))
+            assertEquals("true", it.getHeader(ACCOUNT_DELETION_CONFIRM_HEADER))
+        }
+        assertEquals(2, server.requestCount)
+        assertNull(session.user.value)
+        Mockito.verify(tokenStore).clear()
+        assertEquals(listOf("acct-a"), cleaned)
+        assertNull("204 es la unica respuesta que cierra la eliminacion por confirmar", pending.pendingAccount())
+    }
+
+    @Test fun expiredOrLostTokenWhilePendingEndsSessionAsUncertainWithoutSending() = runBlocking {
+        pending.mark("acct-a")
+        Mockito.`when`(tokenStore.read()).thenReturn(null)
+        assertEquals(DeletionOutcome.UncertainSessionEnded, repository().deleteImmediately(userConfirmed = true))
+        assertEquals(0, server.requestCount)
+        assertNull(session.user.value)
+        assertTrue(cleaned.isEmpty())
+        assertEquals("El estado sigue incierto, sin afirmar exito", "acct-a", pending.pendingAccount())
+    }
+
+    @Test fun http401OnRetryEndsSessionAsUncertainAndKeepsMarker() = runBlocking {
+        pending.mark("acct-a")
+        server.enqueue(status(401))
+        assertEquals(DeletionOutcome.UncertainSessionEnded, repository().deleteImmediately(userConfirmed = true))
         assertSessionClosedWithoutWipe()
+        assertEquals("acct-a", pending.pendingAccount())
+    }
+
+    @Test fun conflictWhilePendingKeepsTokenAndMarker() = runBlocking {
+        pending.mark("acct-a")
+        server.enqueue(status(409))
+        assertEquals(DeletionOutcome.Conflict, repository().deleteImmediately(userConfirmed = true))
+        assertKeptForManualRetry()
+    }
+
+    @Test fun pendingMarkerOfAnotherAccountDoesNotApply() = runBlocking {
+        pending.mark("acct-otra")
+        val repo = repository()
+        assertTrue(!repo.pendingForCurrentAccount())
+        server.enqueue(status(401))
+        assertEquals(DeletionOutcome.SessionInvalid, repo.deleteImmediately(userConfirmed = true))
+    }
+
+    @Test fun disabledNeverReportsPending() {
+        pending.mark("acct-a")
+        assertTrue(!repository(enabled = false).pendingForCurrentAccount())
     }
 
     @Test fun lateResponseDoesNotCloseAnotherAccountSession() = runBlocking {
