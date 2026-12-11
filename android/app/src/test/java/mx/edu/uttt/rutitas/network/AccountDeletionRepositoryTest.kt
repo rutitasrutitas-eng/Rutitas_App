@@ -218,6 +218,48 @@ class AccountDeletionRepositoryTest {
         assertEquals(DeletionOutcome.SessionInvalid, repo.deleteImmediately(userConfirmed = true))
     }
 
+    // --- Controles de Seguridad (Uli) sobre la opcion A ---
+
+    /** Control 2: la respuesta tardia de la cuenta A marca solo a A; la cuenta B no queda bloqueada. */
+    @Test fun lateUncertainResponseMarksOnlyThePreviousAccount() = runBlocking {
+        server.enqueue(status(503).setHeadersDelay(300, TimeUnit.MILLISECONDS))
+        val repo = repository()
+        val call = async(Dispatchers.IO) { repo.deleteImmediately(userConfirmed = true) }
+        server.takeRequest(2, TimeUnit.SECONDS)
+        session.beginSession(BackendUserDto("acct-b", "acct-b@example.invalid", "Synthetic B", null, "USER", "2026-12-10T00:00:00Z"))
+        assertEquals(DeletionOutcome.Uncertain, call.await())
+        assertEquals("La marca queda en la cuenta A", "acct-a", pending.pendingAccount())
+        assertTrue("La cuenta B no queda en eliminacion por confirmar", !repo.pendingForCurrentAccount())
+        assertEquals("acct-b", session.user.value?.id)
+        Mockito.verify(tokenStore, Mockito.never()).clear()
+    }
+
+    /** Control 3: cerrar sesion y volver a entrar con la MISMA cuenta no quita la marca. */
+    @Test fun reauthenticatingTheSameAccountKeepsThePendingState() = runBlocking {
+        server.enqueue(status(503))
+        val repo = repository()
+        assertEquals(DeletionOutcome.Uncertain, repo.deleteImmediately(userConfirmed = true))
+        session.clear()
+        assertTrue(!repo.pendingForCurrentAccount())
+        session.beginSession(BackendUserDto("acct-a", "acct-a@example.invalid", "Synthetic A", null, "USER", "2026-12-10T00:00:00Z"))
+        assertTrue("Al volver a entrar sigue en eliminacion por confirmar", repo.pendingForCurrentAccount())
+        assertEquals("acct-a", pending.pendingAccount())
+    }
+
+    /** Control 4: dos reintentos simultaneos producen UN solo DELETE. */
+    @Test fun concurrentManualRetriesSendOnlyOneDelete() = runBlocking {
+        pending.mark("acct-a")
+        server.enqueue(status(204).setHeadersDelay(400, TimeUnit.MILLISECONDS))
+        val repo = repository()
+        val first = async(Dispatchers.IO) { repo.deleteImmediately(userConfirmed = true) }
+        server.takeRequest(2, TimeUnit.SECONDS)
+        val second = async(Dispatchers.IO) { repo.deleteImmediately(userConfirmed = true) }
+        val outcomes = listOf(first.await(), second.await())
+        assertTrue(outcomes.contains(DeletionOutcome.Deleted))
+        assertTrue(outcomes.contains(DeletionOutcome.InProgress))
+        assertEquals("Un solo DELETE salio a la red", 1, server.requestCount)
+    }
+
     @Test fun disabledNeverReportsPending() {
         pending.mark("acct-a")
         assertTrue(!repository(enabled = false).pendingForCurrentAccount())

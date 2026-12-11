@@ -71,6 +71,15 @@ class DeletionPendingGuardInterceptorTest {
         assertEquals(200, send(request("GET", "/api/v1/users/me")))
     }
 
+    /** Control 3: volver a autenticar la MISMA cuenta no libera el bloqueo. */
+    @Test fun reauthenticatingTheSameAccountStaysBlocked() {
+        marker.mark("acct-a")
+        current = null
+        current = "acct-a"
+        assertThrows(DeletionPendingBlockedException::class.java) { send(request("GET", "/api/v1/users/me")) }
+        assertEquals(0, server.requestCount)
+    }
+
     @Test fun pendingWithoutSessionDoesNotBlock() {
         marker.mark("acct-a")
         current = null

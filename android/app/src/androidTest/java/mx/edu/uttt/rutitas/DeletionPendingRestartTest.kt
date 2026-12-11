@@ -1,0 +1,73 @@
+package mx.edu.uttt.rutitas
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import mx.edu.uttt.rutitas.data.SecureTokenStore
+import mx.edu.uttt.rutitas.network.DeletionPendingBlockedException
+import mx.edu.uttt.rutitas.network.DeletionPendingGuardInterceptor
+import mx.edu.uttt.rutitas.network.SharedPreferencesDeletionPendingMarker
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+/**
+ * Control 1 de Seguridad (opcion A): la eliminacion por confirmar sobrevive al cierre del proceso y al
+ * reinicio del telefono. Se corre en DOS fases con un reinicio real entre ellas (script del Huawei).
+ * Sin el argumento deletePersistPhase las pruebas se omiten, para no afectar las corridas normales.
+ */
+@RunWith(AndroidJUnit4::class)
+class DeletionPendingRestartTest {
+
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val phase = InstrumentationRegistry.getArguments().getString("deletePersistPhase")
+    private val account = "acct-restart"
+
+    private fun prefsFile() = File(context.applicationInfo.dataDir, "shared_prefs/rutitas_deletion_pending.xml")
+
+    @Test fun phase1_markBeforeRestart() {
+        assumeTrue(phase == "1")
+        val tokens = SecureTokenStore(context)
+        tokens.save("synthetic-restart-token", 3600)
+        SharedPreferencesDeletionPendingMarker(context).mark(account)
+        // commit() es sincrono: la marca ya esta en disco antes de terminar el proceso.
+        assertTrue(prefsFile().exists())
+        val onDisk = prefsFile().readText()
+        assertTrue(onDisk.contains(account))
+        assertFalse("La marca no guarda el JWT", onDisk.contains("synthetic-restart-token"))
+        println("RESTART_EVIDENCE phase1 pid=${android.os.Process.myPid()} uptimeMs=${android.os.SystemClock.elapsedRealtime()}")
+    }
+
+    @Test fun phase2_afterRestartMarkerPersistsTokenStaysEncryptedAndGuardBlocks() {
+        assumeTrue(phase == "2")
+        val marker = SharedPreferencesDeletionPendingMarker(context)
+        val tokens = SecureTokenStore(context)
+        try {
+            println("RESTART_EVIDENCE phase2 pid=${android.os.Process.myPid()} uptimeMs=${android.os.SystemClock.elapsedRealtime()}")
+            assertEquals("La marca sobrevivio al reinicio", account, marker.pendingAccount())
+            assertEquals("El JWT sigue cifrado y legible hasta su vencimiento", "synthetic-restart-token", tokens.read())
+
+            val server = MockWebServer().apply { start() }
+            try {
+                val client = OkHttpClient.Builder()
+                    .addInterceptor(DeletionPendingGuardInterceptor(marker) { account })
+                    .build()
+                val request = Request.Builder().url(server.url("/api/v1/users/me")).get().build()
+                assertThrows(DeletionPendingBlockedException::class.java) { client.newCall(request).execute().close() }
+                assertEquals("Nada bloqueado salio a la red", 0, server.requestCount)
+            } finally {
+                server.shutdown()
+            }
+        } finally {
+            marker.clearIf(account)
+            tokens.clear()
+        }
+    }
+}
