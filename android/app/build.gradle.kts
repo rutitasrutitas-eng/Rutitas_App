@@ -1,5 +1,8 @@
 import java.net.URI
 import java.util.Properties
+import com.android.build.api.variant.HasHostTestsBuilder
+import com.android.build.api.variant.HasUnitTestBuilder
+import com.android.build.api.variant.HostTestBuilder
 
 plugins {
     id("com.android.application")
@@ -233,6 +236,24 @@ android {
         buildConfig = true
     }
     packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
+}
+
+// AGP 9 solo crea tests host para el buildType probado (debug) por defecto.
+// Estas variantes de laboratorio tienen suites propias y sus tareas se consumen
+// en ci.yml y labint05-check.yml; conservarlas mediante la Variant API pública.
+androidComponents {
+    beforeVariants { variantBuilder ->
+        if (variantBuilder.buildType in setOf(
+                "labInt05", "labMapsQa", "labRecurringGet", "labAzureReads"
+            )
+        ) {
+            (variantBuilder as? HasUnitTestBuilder)?.enableUnitTest = true
+            (variantBuilder as? HasHostTestsBuilder)
+                ?.hostTests
+                ?.get(HostTestBuilder.UNIT_TEST_TYPE)
+                ?.enable = true
+        }
+    }
 }
 
 dependencies {
