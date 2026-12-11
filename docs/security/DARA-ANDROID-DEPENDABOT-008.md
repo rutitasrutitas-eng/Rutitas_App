@@ -1,7 +1,7 @@
 # DARA-ANDROID-DEPENDABOT-008 — autorización y trazabilidad local
 
-**Fecha de autorización:** 2026-12-11  
-**Autorizó:** DaRa — Coordinación General de Rutitas, por instrucción escrita en esta conversación.  
+**Fecha de autorización:** 2026-12-11
+**Autorizó:** DaRa — Coordinación General de Rutitas, por instrucción escrita en esta conversación.
 **Alcance:** remediación local de dependencias Android; sin publicación remota.
 
 ## Fuente y línea base
