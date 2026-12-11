@@ -16,6 +16,7 @@ fun BackendHomeScreen(
     onOpenBookings: () -> Unit,
     onOpenMaps: () -> Unit,
     onOpenMapsQa: () -> Unit = {},
+    onOpenTripPoints: () -> Unit = {},
     onOpenProfile: () -> Unit,
     onLoggedOut: () -> Unit,
     vm: BackendHomeViewModel = hiltViewModel()
@@ -78,6 +79,13 @@ fun BackendHomeScreen(
                         enabled = !ui.loading
                     ) {
                         Text("Mapas reales - validación QA")
+                    }
+
+                    OutlinedButton(
+                        onClick = onOpenTripPoints,
+                        enabled = !ui.loading
+                    ) {
+                        Text("Puntos del viaje - mapas reales (QA)")
                     }
                 }
 

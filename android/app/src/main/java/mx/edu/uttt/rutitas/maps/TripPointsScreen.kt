@@ -53,7 +53,7 @@ private val travelLabels = linkedMapOf(
     TravelMode.WALKING to "A pie"
 )
 
-/** Pantalla independiente; su acceso se agregará a la navegación de forma coordinada. */
+/** Puntos del viaje. En labAzureMapsQa se abre desde Cuenta; en labMapsQa, desde MapsLabActivity. */
 @Composable
 fun TripPointsScreen(onBack: () -> Unit, vm: TripPointsViewModel = hiltViewModel()) {
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -114,6 +114,9 @@ private fun TripPointsContent(
             }
 
             SelectedPoints(ui.selection, idle, onRemoveBoarding)
+
+            // MAPS-002: puntos elegidos y recorrido calculado por el Backend (Azure Maps).
+            TripRouteMap(tripMapModel(ui.selection, ui.route), Modifier.fillMaxWidth())
 
             Text("¿Qué punto quieres elegir?", style = MaterialTheme.typography.titleMedium)
             ChipGroup(targetLabels.values.toList(), setOf(targetLabels.getValue(ui.target))) { label ->
