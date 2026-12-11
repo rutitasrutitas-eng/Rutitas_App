@@ -1,9 +1,24 @@
+buildscript {
+    // Security updates apply only to the Gradle plugin classpath. These targeted
+    // versions do not force or replace application/runtime dependencies.
+    configurations.classpath {
+        resolutionStrategy.eachDependency {
+            when ("${requested.group}:${requested.name}") {
+                "org.bouncycastle:bcprov-jdk18on",
+                "org.bouncycastle:bcpkix-jdk18on",
+                "org.bouncycastle:bcutil-jdk18on" -> useVersion("1.87")
+                "com.google.guava:guava" -> useVersion("33.7.2-jre")
+                "org.bitbucket.b_c:jose4j" -> useVersion("0.9.6")
+                "org.jdom:jdom2" -> useVersion("2.0.6.1")
+            }
+        }
+    }
+}
 plugins {
-    id("com.android.application") version "8.13.2" apply false
-    id("org.jetbrains.kotlin.android") version "2.0.20" apply false
-    id("org.jetbrains.kotlin.plugin.compose") version "2.0.20" apply false
-    id("com.google.dagger.hilt.android") version "2.52" apply false
-    id("com.google.devtools.ksp") version "2.0.20-1.0.25" apply false
+    id("com.android.application") version "9.4.1" apply false
+    id("org.jetbrains.kotlin.plugin.compose") version "2.4.21" apply false
+    id("com.google.dagger.hilt.android") version "2.61" apply false
+    id("com.google.devtools.ksp") version "2.3.15" apply false
     // SBOM CycloneDX (version fijada; ANDROID-071.17).
     id("org.cyclonedx.bom") version "3.6.1" apply false
 }

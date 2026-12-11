@@ -14,6 +14,7 @@
 | [Subagentes](../.opencode/agents/movil-revisor-sdd.md) | P01, P02, P12, P13 | Propuesto | Solo lectura; sin ejecución |
 | [Skills](../.opencode/skills/movil-validar-coherencia-sdd/SKILL.md) | P01, P02, P12, P13 | Propuesto | Guías locales; sin ejecución |
 | [integracion-entre-proyectos.md](../docs/integracion-entre-proyectos.md) | P02, P03, P04, P06, P09 | Propuesto | Alineación pendiente de aprobación docente; sin ejecución |
+| [DARA-ANDROID-DEPENDABOT-008](security/DARA-ANDROID-DEPENDABOT-008.md) | P02, P06, P09, P10 | Excepción local ejecutada | SCA, remediación y validación locales; no ratifica Constitución ni Gate SDD-1 |
 
 ## Criterios
 
