@@ -28,3 +28,9 @@
 - [ ] Mantener pendientes secrets de firma/Play y distribución; no se consultaron ni modificaron.
 
 PR #4 y #5 continúan abiertos y sin merge.
+
+## DARA-ANDROID-DEPENDABOT-008 — remediación local de dependencias (2026-12-11)
+
+- [x] `DARA-DEP-01`: actualizar herramientas/dependencias estables y validar resolución antes/después, pruebas, lint, ensamblados, SBOM y Gitleaks; candidato local con resultados en `docs/security/DARA-ANDROID-DEPENDABOT-008.md`.
+- [x] `DARA-DEP-02`: preservar alertas fuera de alcance; matriz de las 57 entradas y Gitleaks con estado explícito, sin descartes remotos.
+- **Estado de autorización:** autorizada por escrito para trabajo exclusivamente local; ejecución y verificación se completan solo con evidencia del candidato. Sin push, PR, merge, firma ni despliegue. Gate SDD-1 continúa NO APROBADO.

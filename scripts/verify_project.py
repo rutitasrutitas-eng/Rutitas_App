@@ -18,8 +18,8 @@ def require(ok, message):
 
 require((app / "gradlew").is_file(), "Falta Gradle wrapper")
 require((app / "gradle/wrapper/gradle-wrapper.jar").is_file(), "Falta JAR del wrapper")
-require('gradle-8.13-bin.zip' in (app / 'gradle/wrapper/gradle-wrapper.properties').read_text(), 'Gradle 8.13 esperado')
-require('8.13.2' in root_build, 'AGP 8.13.2 esperado')
+require('gradle-9.6.0-bin.zip' in (app / 'gradle/wrapper/gradle-wrapper.properties').read_text(), 'Gradle 9.6.0 esperado')
+require('9.4.1' in root_build, 'AGP 9.4.1 esperado')
 require(re.search(r'targetSdk\s*=\s*36\b',build), 'Google Play requiere target API 36 en noviembre 2026')
 require(re.search(r'compileSdk\s*=\s*36\b',build), 'SDK de compilación 36 esperado')
 require('applicationId = "mx.edu.uttt.rutitas"' in build, 'Application ID inesperado')
