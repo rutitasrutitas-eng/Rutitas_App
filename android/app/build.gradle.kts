@@ -1,38 +1,21 @@
 import java.net.URI
 import java.util.Properties
+import com.android.build.api.dsl.ApplicationExtension
+import com.android.build.api.variant.AndroidComponentsExtension
 import com.android.build.api.variant.HasHostTestsBuilder
 import com.android.build.api.variant.HasUnitTestBuilder
 import com.android.build.api.variant.HostTestBuilder
 
-// El classpath de plugins aplicado por este subproyecto se resuelve aparte
-// del classpath raíz; fijar aquí la misma familia transitiva en la versión
-// parcheada para impedir que el snapshot incluya la versión vulnerable.
-buildscript {
-    dependencies {
-        constraints {
-            classpath("org.bouncycastle:bcprov-jdk18on:1.87") {
-                version { strictly("1.87") }
-                because("Keep plugin classpaths on the patched Bouncy Castle release")
-            }
-            classpath("org.bouncycastle:bcpkix-jdk18on:1.87") {
-                version { strictly("1.87") }
-                because("Keep plugin classpaths on the patched Bouncy Castle release")
-            }
-            classpath("org.bouncycastle:bcutil-jdk18on:1.87") {
-                version { strictly("1.87") }
-                because("Keep plugin classpaths on the patched Bouncy Castle release")
-            }
-        }
-    }
-}
-
 plugins {
-    id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
     id("com.google.dagger.hilt.android")
     id("org.cyclonedx.bom")
 }
+
+// AGP is applied from the root buildscript classpath, where its transitive
+// dependency resolution is constrained to patched Bouncy Castle 1.87.
+apply(plugin = "com.android.application")
 
 val localProps = Properties().apply {
     val f = rootProject.file("local.properties")
@@ -77,7 +60,7 @@ val uploadKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")?.takeIf { it.isNot
 val canSignRelease = listOf(uploadStore, uploadPassword, uploadAlias, uploadKeyPassword).all { it != null }
 
 
-android {
+extensions.configure<ApplicationExtension>("android") {
     namespace = "mx.edu.uttt.rutitas"
     compileSdk = 36
 
@@ -263,7 +246,7 @@ android {
 // AGP 9 solo crea tests host para el buildType probado (debug) por defecto.
 // Estas variantes de laboratorio tienen suites propias y sus tareas se consumen
 // en ci.yml y labint05-check.yml; conservarlas mediante la Variant API pública.
-androidComponents {
+extensions.configure<AndroidComponentsExtension<*, *, *>>("androidComponents") {
     beforeVariants { variantBuilder ->
         if (variantBuilder.buildType in setOf(
                 "labInt05", "labMapsQa", "labRecurringGet", "labAzureReads"
@@ -280,63 +263,63 @@ androidComponents {
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.09.03")
-    implementation(composeBom)
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-graphics")
-    implementation("androidx.compose.ui:ui-tooling-preview")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
-    debugImplementation("androidx.compose.ui:ui-tooling")
-    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    add("implementation", composeBom)
+    add("implementation", "androidx.compose.ui:ui")
+    add("implementation", "androidx.compose.ui:ui-graphics")
+    add("implementation", "androidx.compose.ui:ui-tooling-preview")
+    add("implementation", "androidx.compose.material3:material3")
+    add("implementation", "androidx.compose.material:material-icons-extended")
+    add("debugImplementation", "androidx.compose.ui:ui-tooling")
+    add("debugImplementation", "androidx.compose.ui:ui-test-manifest")
 
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.core:core-splashscreen:1.0.1")
-    implementation("androidx.exifinterface:exifinterface:1.3.7")
-    implementation("androidx.activity:activity-compose:1.9.2")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
-    implementation("androidx.navigation:navigation-compose:2.8.2")
+    add("implementation", "androidx.core:core-ktx:1.13.1")
+    add("implementation", "androidx.core:core-splashscreen:1.0.1")
+    add("implementation", "androidx.exifinterface:exifinterface:1.3.7")
+    add("implementation", "androidx.activity:activity-compose:1.9.2")
+    add("implementation", "androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
+    add("implementation", "androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
+    add("implementation", "androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
+    add("implementation", "androidx.navigation:navigation-compose:2.8.2")
 
     // Hilt
-    implementation("com.google.dagger:hilt-android:2.61")
-    ksp("com.google.dagger:hilt-android-compiler:2.61")
-    implementation("androidx.hilt:hilt-navigation-compose:1.2.0")
+    add("implementation", "com.google.dagger:hilt-android:2.61")
+    add("ksp", "com.google.dagger:hilt-android-compiler:2.61")
+    add("implementation", "androidx.hilt:hilt-navigation-compose:1.2.0")
 
     // Room
-    implementation("androidx.room:room-runtime:2.8.5")
-    implementation("androidx.room:room-ktx:2.8.5")
-    ksp("androidx.room:room-compiler:2.8.5")
+    add("implementation", "androidx.room:room-runtime:2.8.5")
+    add("implementation", "androidx.room:room-ktx:2.8.5")
+    add("ksp", "androidx.room:room-compiler:2.8.5")
 
     // Retrofit (backend futuro)
-    implementation("com.squareup.retrofit2:retrofit:2.11.0")
-    implementation("com.squareup.retrofit2:converter-gson:2.11.0")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
+    add("implementation", "com.squareup.retrofit2:retrofit:2.11.0")
+    add("implementation", "com.squareup.retrofit2:converter-gson:2.11.0")
+    add("implementation", "com.squareup.okhttp3:okhttp:4.12.0")
+    add("implementation", "com.squareup.okhttp3:logging-interceptor:4.12.0")
 
     // ImÃ¡genes
-    implementation("io.coil-kt:coil-compose:2.7.0")
-    implementation("io.coil-kt:coil-gif:2.7.0")
+    add("implementation", "io.coil-kt:coil-compose:2.7.0")
+    add("implementation", "io.coil-kt:coil-gif:2.7.0")
 
     // Google Maps (opcional: solo se usa si hay MAPS_API_KEY)
-    implementation("com.google.maps.android:maps-compose:6.1.0")
-    implementation("com.google.android.gms:play-services-maps:18.2.0")
+    add("implementation", "com.google.maps.android:maps-compose:6.1.0")
+    add("implementation", "com.google.android.gms:play-services-maps:18.2.0")
 
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("org.mockito:mockito-core:5.14.2")
-    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
-    testImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
-    androidTestImplementation("androidx.test.ext:junit:1.2.1")
-    androidTestImplementation("androidx.test:core:1.6.1")
-    androidTestImplementation("androidx.test:runner:1.6.2")
-    androidTestImplementation(platform(composeBom))
-    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
-    androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
-    androidTestImplementation("androidx.room:room-testing:2.8.5")
-    androidTestImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    add("testImplementation", "junit:junit:4.13.2")
+    add("testImplementation", "org.mockito:mockito-core:5.14.2")
+    add("testImplementation", "com.squareup.okhttp3:mockwebserver:4.12.0")
+    add("testImplementation", "com.squareup.okhttp3:okhttp-tls:4.12.0")
+    add("testImplementation", "org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    add("androidTestImplementation", "androidx.test.ext:junit:1.2.1")
+    add("androidTestImplementation", "androidx.test:core:1.6.1")
+    add("androidTestImplementation", "androidx.test:runner:1.6.2")
+    add("androidTestImplementation", platform(composeBom))
+    add("androidTestImplementation", "androidx.compose.ui:ui-test-junit4")
+    add("androidTestImplementation", "androidx.test.espresso:espresso-core:3.7.0")
+    add("androidTestImplementation", "androidx.room:room-testing:2.8.5")
+    add("androidTestImplementation", "com.squareup.okhttp3:mockwebserver:4.12.0")
     // TLS local solo para pruebas: el MockWebServer habla HTTPS como produccion, sin depender de cleartext.
-    androidTestImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")
+    add("androidTestImplementation", "com.squareup.okhttp3:okhttp-tls:4.12.0")
 }
 
 // ANDROID-RELEASE-V2-CONNECTED-001
