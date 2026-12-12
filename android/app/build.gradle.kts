@@ -4,6 +4,21 @@ import com.android.build.api.variant.HasHostTestsBuilder
 import com.android.build.api.variant.HasUnitTestBuilder
 import com.android.build.api.variant.HostTestBuilder
 
+// Aplicar el mismo pin de seguridad al classpath de plugins de este módulo.
+// La resolución del bloque plugins del subproyecto es independiente del
+// classpath configurado por el build raíz.
+buildscript {
+    configurations.classpath {
+        resolutionStrategy.eachDependency {
+            when ("${requested.group}:${requested.name}") {
+                "org.bouncycastle:bcprov-jdk18on",
+                "org.bouncycastle:bcpkix-jdk18on",
+                "org.bouncycastle:bcutil-jdk18on" -> useVersion("1.87")
+            }
+        }
+    }
+}
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
