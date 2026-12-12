@@ -1,4 +1,20 @@
 buildscript {
+    dependencies {
+        constraints {
+            classpath("org.bouncycastle:bcprov-jdk18on:1.87") {
+                version { strictly("1.87") }
+                because("Keep plugin classpaths on the patched Bouncy Castle release")
+            }
+            classpath("org.bouncycastle:bcpkix-jdk18on:1.87") {
+                version { strictly("1.87") }
+                because("Keep plugin classpaths on the patched Bouncy Castle release")
+            }
+            classpath("org.bouncycastle:bcutil-jdk18on:1.87") {
+                version { strictly("1.87") }
+                because("Keep plugin classpaths on the patched Bouncy Castle release")
+            }
+        }
+    }
     // Security updates apply only to the Gradle plugin classpath. These targeted
     // versions do not force or replace application/runtime dependencies.
     configurations.classpath {

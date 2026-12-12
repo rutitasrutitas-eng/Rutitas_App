@@ -4,16 +4,23 @@ import com.android.build.api.variant.HasHostTestsBuilder
 import com.android.build.api.variant.HasUnitTestBuilder
 import com.android.build.api.variant.HostTestBuilder
 
-// Aplicar el mismo pin de seguridad al classpath de plugins de este módulo.
-// La resolución del bloque plugins del subproyecto es independiente del
-// classpath configurado por el build raíz.
+// El classpath de plugins aplicado por este subproyecto se resuelve aparte
+// del classpath raíz; fijar aquí la misma familia transitiva en la versión
+// parcheada para impedir que el snapshot incluya la versión vulnerable.
 buildscript {
-    configurations.classpath {
-        resolutionStrategy.eachDependency {
-            when ("${requested.group}:${requested.name}") {
-                "org.bouncycastle:bcprov-jdk18on",
-                "org.bouncycastle:bcpkix-jdk18on",
-                "org.bouncycastle:bcutil-jdk18on" -> useVersion("1.87")
+    dependencies {
+        constraints {
+            classpath("org.bouncycastle:bcprov-jdk18on:1.87") {
+                version { strictly("1.87") }
+                because("Keep plugin classpaths on the patched Bouncy Castle release")
+            }
+            classpath("org.bouncycastle:bcpkix-jdk18on:1.87") {
+                version { strictly("1.87") }
+                because("Keep plugin classpaths on the patched Bouncy Castle release")
+            }
+            classpath("org.bouncycastle:bcutil-jdk18on:1.87") {
+                version { strictly("1.87") }
+                because("Keep plugin classpaths on the patched Bouncy Castle release")
             }
         }
     }
