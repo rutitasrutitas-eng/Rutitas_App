@@ -21,8 +21,14 @@ import java.io.IOException
  *   (encabezado X-Confirm-Account-Deletion: true).
  * - Un solo intento. Nunca reintenta automaticamente.
  * - "Cuenta eliminada" se muestra UNICAMENTE con HTTP 204.
- * - 401 o 503, timeout o conexion perdida no acreditan el borrado: se cierra la sesion
- *   local por seguridad y se regresa al login sin afirmar que la cuenta se elimino.
+ * - 401 o 503, timeout o conexion perdida no acreditan el borrado.
+ * - Opcion A (laboratorio; dictamen de Seguridad favorable y ratificacion de Coordinacion):
+ *   con 503, timeout, conexion perdida o 2xx distinto de 204 el resultado es incierto. Se CONSERVA
+ *   el JWT ya cifrado con Android Keystore (SecureTokenStore) solo hasta su vencimiento original,
+ *   se marca la cuenta como "eliminacion por confirmar", DeletionPendingGuardInterceptor bloquea
+ *   las demas llamadas y la unica accion posible es un nuevo DELETE manual y confirmado.
+ * - Si el JWT vence o se pierde, o Backend responde 401, se cierra la sesion local y se conserva
+ *   el estado incierto sin afirmar exito.
  * - 400, 409 y 429 no modifican la cuenta: la sesion se conserva.
  * - Con 204 se limpian tokens, sesion y los datos locales de esa cuenta.
  *
@@ -54,8 +60,13 @@ sealed interface DeletionOutcome {
     data object InProgress : DeletionOutcome
     /** HTTP 204: Backend acredito el borrado. Unico resultado que permite decir "Cuenta eliminada". */
     data object Deleted : DeletionOutcome
-    /** 503, timeout, conexion perdida o respuesta inesperada: no se sabe si se borro. */
+    /**
+     * 503, timeout, conexion perdida o 2xx distinto de 204: no se sabe si se borro.
+     * Se conserva el JWT cifrado para un reintento manual y confirmado (opcion A, laboratorio).
+     */
     data object Uncertain : DeletionOutcome
+    /** Habia una eliminacion por confirmar y ya no hay JWT vigente (vencido, perdido o 401). No acredita borrado. */
+    data object UncertainSessionEnded : DeletionOutcome
     /** 401 o sin sesion local: la sesion no es valida. No acredita borrado. */
     data object SessionInvalid : DeletionOutcome
     /** 400: confirmacion ausente o invalida. La cuenta no cambio. */
@@ -76,8 +87,11 @@ object AccountDeletionMessages {
     const val CONFIRM = "Eliminar definitivamente"
     const val PROCESSING = "Eliminando tu cuenta…"
     const val DELETED = "Tu cuenta ha sido eliminada correctamente."
-    const val UNCERTAIN = "No pudimos confirmar la eliminación de tu cuenta. Por seguridad cerramos tu sesión. " +
-        "Inicia sesión para verificar el estado de tu cuenta."
+    const val UNCERTAIN = "No pudimos confirmar la eliminación de tu cuenta. Puedes reintentarla. " +
+        "Mientras tanto, las demás funciones de tu cuenta quedan pausadas."
+    const val UNCERTAIN_NO_CREDENTIAL = "No pudimos confirmar la eliminación de tu cuenta y ya no es posible " +
+        "reintentarla desde la app. Por seguridad cerramos tu sesión. Esto no confirma que tu cuenta se haya eliminado."
+    const val RETRY = "Reintentar eliminación"
     const val SESSION = "Tu sesión ya no es válida. Inicia sesión de nuevo."
     const val CONFLICT = "No fue posible eliminar tu cuenta en este momento. Tu cuenta no se modificó. Intenta más tarde."
     const val INVALID_CONFIRMATION = "Debes confirmar la eliminación para continuar."
@@ -90,19 +104,36 @@ class AccountDeletionRepository(
     private val session: BackendSessionState,
     private val tokenStore: SecureTokenStore,
     val enabled: Boolean,
+    private val pending: DeletionPendingMarker = NoDeletionPendingMarker,
     private val localCleaner: LocalAccountDataCleaner = LocalAccountDataCleaner { }
 ) {
     private val lock = Any()
     private var inFlight = false
 
-    /** DELETE /users/me con confirmacion explicita. Un solo intento, sin reintentos. */
+    /** True si la cuenta de la sesion actual tiene una eliminacion por confirmar. */
+    fun pendingForCurrentAccount(): Boolean {
+        if (!enabled) return false
+        val account = session.user.value?.id ?: return false
+        return pending.isPending(account)
+    }
+
+    /**
+     * DELETE /users/me con confirmacion explicita. Cada llamada es UN solo envio, nunca se reintenta
+     * automaticamente. Tras un resultado incierto, el reintento solo ocurre si el usuario vuelve a confirmar.
+     */
     suspend fun deleteImmediately(userConfirmed: Boolean): DeletionOutcome {
         if (!enabled) return DeletionOutcome.Disabled
         if (!userConfirmed) return DeletionOutcome.NotConfirmed
 
+        val wasPending = pendingForCurrentAccount()
         val binding = try {
             session.bind(tokenStore.read())
         } catch (_: IllegalStateException) {
+            if (wasPending) {
+                // JWT vencido o perdido con la eliminacion por confirmar: no hay reintento posible.
+                session.clear()
+                return DeletionOutcome.UncertainSessionEnded
+            }
             return DeletionOutcome.SessionInvalid
         }
 
@@ -113,9 +144,11 @@ class AccountDeletionRepository(
         try {
             val response = try {
                 api.deleteMyAccountImmediately(binding.authorizationHeader(), "true", binding)
+            } catch (_: BackendSessionChangedException) {
+                // La sesion cambio antes del envio: la solicitud NO salio del dispositivo.
+                return DeletionOutcome.SessionInvalid
             } catch (_: IOException) {
-                endLocalSession(binding)
-                return DeletionOutcome.Uncertain
+                return keepForManualRetry(binding)
             }
             response.body()?.close()
             response.errorBody()?.close()
@@ -125,29 +158,34 @@ class AccountDeletionRepository(
                 204 -> {
                     endLocalSession(binding)
                     localCleaner.clearAccountData(binding.accountId)
+                    pending.clearIf(binding.accountId)
                     DeletionOutcome.Deleted
                 }
                 400 -> DeletionOutcome.InvalidConfirmation
                 401 -> {
                     endLocalSession(binding)
-                    DeletionOutcome.SessionInvalid
+                    if (wasPending || pending.isPending(binding.accountId)) DeletionOutcome.UncertainSessionEnded
+                    else DeletionOutcome.SessionInvalid
                 }
                 409 -> DeletionOutcome.Conflict
                 429 -> DeletionOutcome.RateLimited(retryAfter)
-                503 -> {
-                    endLocalSession(binding)
-                    DeletionOutcome.Uncertain
-                }
-                in 200..299 -> {
-                    // Un 2xx distinto de 204 no esta en el contrato: no se afirma el borrado.
-                    endLocalSession(binding)
-                    DeletionOutcome.Uncertain
-                }
+                503 -> keepForManualRetry(binding)
+                // Un 2xx distinto de 204 no esta en el contrato: no se afirma el borrado.
+                in 200..299 -> keepForManualRetry(binding)
                 else -> DeletionOutcome.Failed(BackendErrorHandler.messageFor(code, retryAfter))
             }
         } finally {
             synchronized(lock) { inFlight = false }
         }
+    }
+
+    /**
+     * Resultado incierto: NO se borra el JWT (sigue cifrado en SecureTokenStore hasta su vencimiento original)
+     * y se marca la cuenta. Las demas llamadas quedan bloqueadas por DeletionPendingGuardInterceptor.
+     */
+    private fun keepForManualRetry(binding: BackendSessionBinding): DeletionOutcome {
+        pending.mark(binding.accountId)
+        return DeletionOutcome.Uncertain
     }
 
     /** Cierra la sesion local solo si sigue siendo la misma cuenta y revision que inicio la solicitud. */

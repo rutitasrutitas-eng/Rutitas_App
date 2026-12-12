@@ -42,11 +42,21 @@ fun AccountDeletionSection(
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(
             onClick = onRequest,
-            enabled = state is AccountDeletionUiState.Idle || state is AccountDeletionUiState.Error,
+            enabled = state is AccountDeletionUiState.Idle || state is AccountDeletionUiState.Error ||
+                state is AccountDeletionUiState.RetryAvailable,
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(AccountDeletionMessages.TITLE)
+            Text(if (state is AccountDeletionUiState.RetryAvailable) AccountDeletionMessages.RETRY else AccountDeletionMessages.TITLE)
+        }
+
+        if (state is AccountDeletionUiState.RetryAvailable) {
+            // Opcion A: resultado incierto; solo se ofrece el reintento manual con nueva confirmacion.
+            Text(
+                text = state.message,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+            )
         }
 
         if (state is AccountDeletionUiState.Error) {

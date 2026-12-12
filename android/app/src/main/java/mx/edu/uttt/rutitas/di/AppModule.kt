@@ -52,7 +52,17 @@ object NetworkModule {
         CandidateRecurringReadAccess { BuildConfig.DEBUG && !BuildConfig.DEMO_MODE && BuildConfig.RECURRING_READS_ENABLED }
 
     @Provides @Singleton
-    fun okHttp(session: mx.edu.uttt.rutitas.data.BackendSessionState): OkHttpClient = OkHttpClient.Builder()
+    fun okHttp(
+        session: mx.edu.uttt.rutitas.data.BackendSessionState,
+        deletionPending: mx.edu.uttt.rutitas.network.DeletionPendingMarker
+    ): OkHttpClient = OkHttpClient.Builder()
+        .apply {
+            // DELETE-001 opcion A (laboratorio): con una eliminacion por confirmar solo sale el DELETE
+            // confirmado. Solo existe con ACCOUNT_DELETION_ENABLED (false en todas las variantes).
+            if (BuildConfig.ACCOUNT_DELETION_ENABLED) addInterceptor(
+                mx.edu.uttt.rutitas.network.DeletionPendingGuardInterceptor(deletionPending) { session.user.value?.id }
+            )
+        }
         .apply {
             // Solo labAzureReads: primero el candado; lo prohibido no sale del dispositivo.
             // Todos los clientes derivan de este con newBuilder(), asi lo heredan.

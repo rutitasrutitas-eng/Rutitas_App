@@ -24,6 +24,11 @@ sealed interface AccountDeletionUiState {
     data class SessionEnded(val message: String) : AccountDeletionUiState
     /** La cuenta no cambio; el usuario sigue dentro. */
     data class Error(val message: String) : AccountDeletionUiState
+    /**
+     * Opcion A (laboratorio): resultado incierto. La sesion se conserva, las demas funciones quedan
+     * pausadas y la unica accion es reintentar la eliminacion con una nueva confirmacion explicita.
+     */
+    data class RetryAvailable(val message: String) : AccountDeletionUiState
 }
 
 @HiltViewModel
@@ -31,15 +36,22 @@ class AccountDeletionViewModel @Inject constructor(
     private val repository: AccountDeletionRepository
 ) : ViewModel() {
 
-    private val mutableState = MutableStateFlow<AccountDeletionUiState>(AccountDeletionUiState.Idle)
+    private val mutableState = MutableStateFlow(restingState())
     val state: StateFlow<AccountDeletionUiState> = mutableState.asStateFlow()
 
     val available: Boolean get() = repository.enabled
 
-    /** Boton "Eliminar cuenta": solo abre la advertencia, no envia nada. */
+    /** Estado de reposo: si la cuenta actual tiene una eliminacion por confirmar, solo se ofrece reintentar. */
+    private fun restingState(): AccountDeletionUiState =
+        if (repository.pendingForCurrentAccount()) AccountDeletionUiState.RetryAvailable(AccountDeletionMessages.UNCERTAIN)
+        else AccountDeletionUiState.Idle
+
+    /** Boton "Eliminar cuenta" o "Reintentar eliminación": solo abre la advertencia, no envia nada. */
     fun requestDeletion() {
         val current = mutableState.value
-        if (current is AccountDeletionUiState.Idle || current is AccountDeletionUiState.Error) {
+        if (current is AccountDeletionUiState.Idle || current is AccountDeletionUiState.Error ||
+            current is AccountDeletionUiState.RetryAvailable
+        ) {
             mutableState.value = AccountDeletionUiState.Confirming
         }
     }
@@ -47,7 +59,7 @@ class AccountDeletionViewModel @Inject constructor(
     /** Boton "Cancelar" de la advertencia. */
     fun cancel() {
         if (mutableState.value is AccountDeletionUiState.Confirming) {
-            mutableState.value = AccountDeletionUiState.Idle
+            mutableState.value = restingState()
         }
     }
 
@@ -63,18 +75,20 @@ class AccountDeletionViewModel @Inject constructor(
     /** Cierra un mensaje de error y vuelve al estado inicial. */
     fun dismissError() {
         if (mutableState.value is AccountDeletionUiState.Error) {
-            mutableState.value = AccountDeletionUiState.Idle
+            mutableState.value = restingState()
         }
     }
 
     private fun map(outcome: DeletionOutcome): AccountDeletionUiState = when (outcome) {
         DeletionOutcome.Deleted -> AccountDeletionUiState.Deleted
-        DeletionOutcome.Uncertain -> AccountDeletionUiState.SessionEnded(AccountDeletionMessages.UNCERTAIN)
+        DeletionOutcome.Uncertain -> AccountDeletionUiState.RetryAvailable(AccountDeletionMessages.UNCERTAIN)
+        DeletionOutcome.UncertainSessionEnded ->
+            AccountDeletionUiState.SessionEnded(AccountDeletionMessages.UNCERTAIN_NO_CREDENTIAL)
         DeletionOutcome.SessionInvalid -> AccountDeletionUiState.SessionEnded(AccountDeletionMessages.SESSION)
         DeletionOutcome.Conflict -> AccountDeletionUiState.Error(AccountDeletionMessages.CONFLICT)
         DeletionOutcome.InvalidConfirmation -> AccountDeletionUiState.Error(AccountDeletionMessages.INVALID_CONFIRMATION)
         DeletionOutcome.Disabled -> AccountDeletionUiState.Error(AccountDeletionMessages.DISABLED)
-        DeletionOutcome.NotConfirmed -> AccountDeletionUiState.Idle
+        DeletionOutcome.NotConfirmed -> restingState()
         DeletionOutcome.InProgress -> AccountDeletionUiState.Error(AccountDeletionMessages.IN_PROGRESS)
         is DeletionOutcome.RateLimited ->
             AccountDeletionUiState.Error(BackendErrorHandler.messageFor(429, outcome.retryAfterSeconds))

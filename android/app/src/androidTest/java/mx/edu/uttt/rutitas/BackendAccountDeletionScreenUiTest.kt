@@ -19,6 +19,7 @@ import mx.edu.uttt.rutitas.network.BackendAuthInterceptor
 import mx.edu.uttt.rutitas.network.BackendRecurringSessionInterceptor
 import mx.edu.uttt.rutitas.network.BackendUnauthorizedInterceptor
 import mx.edu.uttt.rutitas.network.BackendUserDto
+import mx.edu.uttt.rutitas.network.SharedPreferencesDeletionPendingMarker
 import mx.edu.uttt.rutitas.repository.BackendProfileRepository
 import mx.edu.uttt.rutitas.ui.screens.BackendProfileScreen
 import mx.edu.uttt.rutitas.viewmodel.AccountDeletionUiState
@@ -65,11 +66,13 @@ class BackendAccountDeletionScreenUiTest {
     private val photosDir = File(context.cacheDir, "delete_ui_test/photos")
     private lateinit var cameraTemp: File
     private val finished = AtomicBoolean(false)
+    private val pending = SharedPreferencesDeletionPendingMarker(context)
 
     @After fun tearDown() {
         server?.shutdown()
         tokenStore.clear()
         session.clear()
+        pending.clearIf("acct-delete")
         File(context.cacheDir, "delete_ui_test").deleteRecursively()
     }
 
@@ -83,6 +86,7 @@ class BackendAccountDeletionScreenUiTest {
         .addHeader("Content-Type", "application/json").addHeader("Cache-Control", "no-store").setBody(body)
 
     private fun start(onDelete: (RecordedRequest) -> MockResponse): Pair<BackendProfileViewModel, AccountDeletionViewModel> {
+        pending.clearIf("acct-delete")
         tokenStore.clear()
         tokenStore.save("synthetic-delete-token", 3600)
         session.beginSession(userDto("acct-delete", "acct-delete@example.invalid"))
@@ -136,6 +140,7 @@ class BackendAccountDeletionScreenUiTest {
             session = session,
             tokenStore = tokenStore,
             enabled = true,
+            pending = pending,
             localCleaner = cleaner
         )
         return BackendProfileViewModel(BackendProfileRepository(profileApi, tokenStore, session), session) to
@@ -210,22 +215,44 @@ class BackendAccountDeletionScreenUiTest {
         assertFalse(finished.get())
     }
 
-    @Test fun uncertain503EndsSessionWithoutClaimingDeletionAndDialogSurvives() {
-        val (profile, deletion) = start { json("""{"detail":"internal-host down"}""", 503) }
+    @Test fun uncertain503KeepsEncryptedTokenOffersManualRetryAnd204Completes() {
+        val deletes = java.util.concurrent.atomic.AtomicInteger(0)
+        val (profile, deletion) = start {
+            if (deletes.incrementAndGet() == 1) json("""{"detail":"internal-host down"}""", 503)
+            else MockResponse().setResponseCode(204)
+        }
         show(profile, deletion)
 
         requestAndConfirm()
-        waitForState(deletion) { it is AccountDeletionUiState.SessionEnded }
+        waitForState(deletion) { it is AccountDeletionUiState.RetryAvailable }
 
-        assertNull(session.user.value)
-        assertNull(tokenStore.read())
-        // Sin 204 no se afirma el borrado ni se limpian datos de la cuenta.
+        // Opcion A: sin 204 no se afirma el borrado; se conserva la sesion y el JWT cifrado.
+        assertEquals("acct-delete", session.user.value?.id)
+        assertEquals("synthetic-delete-token", tokenStore.read())
+        assertTrue(pending.isPending("acct-delete"))
         assertTrue(clearedIntents.isEmpty())
         assertTrue(cameraTemp.exists())
         compose.onNodeWithText(AccountDeletionMessages.UNCERTAIN).assertExists()
-        compose.onNodeWithText("Ir a iniciar sesión").performClick()
-        compose.waitForIdle()
-        assertTrue(finished.get())
+        assertEquals("Sin reintentos automaticos", 1, requests.count { it.method == "DELETE" })
+        assertFalse(finished.get())
+
+        // Reintento manual: exige una nueva confirmacion explicita.
+        compose.onNodeWithText(AccountDeletionMessages.RETRY).performScrollTo().performClick()
+        compose.onNodeWithText(AccountDeletionMessages.CONFIRM_BODY).assertExists()
+        compose.onNodeWithText(AccountDeletionMessages.CONFIRM).performClick()
+        waitForState(deletion) { it is AccountDeletionUiState.Deleted }
+
+        val all = requests.filter { it.method == "DELETE" }
+        assertEquals(2, all.size)
+        all.forEach {
+            assertEquals("Bearer synthetic-delete-token", it.getHeader("Authorization"))
+            assertEquals("true", it.getHeader(ACCOUNT_DELETION_CONFIRM_HEADER))
+        }
+        assertNull(session.user.value)
+        assertNull(tokenStore.read())
+        assertFalse(pending.isPending("acct-delete"))
+        assertEquals(listOf("acct-delete"), clearedIntents.toList())
+        compose.onNodeWithText(AccountDeletionMessages.DELETED).assertExists()
     }
 
     @Test fun accountSwitchDuringDeletionDoesNotTouchTheNewAccount() {
