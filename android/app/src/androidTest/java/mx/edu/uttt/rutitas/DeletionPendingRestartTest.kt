@@ -29,6 +29,7 @@ class DeletionPendingRestartTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val phase = InstrumentationRegistry.getArguments().getString("deletePersistPhase")
     private val account = "acct-restart"
+    private val accountB = "acct-restart-b"
 
     private fun prefsFile() = File(context.applicationInfo.dataDir, "shared_prefs/rutitas_deletion_pending.xml")
 
@@ -36,12 +37,15 @@ class DeletionPendingRestartTest {
         assumeTrue(phase == "1")
         val tokens = SecureTokenStore(context)
         tokens.save("synthetic-restart-token", 3600)
-        SharedPreferencesDeletionPendingMarker(context).mark(account)
-        // commit() es sincrono: la marca ya esta en disco antes de terminar el proceso.
+        val marker = SharedPreferencesDeletionPendingMarker(context)
+        // commit() es sincrono: las marcas ya estan en disco antes de terminar el proceso.
+        assertTrue("Marca de A guardada", marker.mark(account))
+        assertTrue("Marca de B guardada", marker.mark(accountB))
         assertTrue(prefsFile().exists())
         val onDisk = prefsFile().readText()
-        assertFalse("La cuenta no queda en texto claro", onDisk.contains(account))
-        assertTrue("Solo queda la huella", onDisk.contains(mx.edu.uttt.rutitas.network.hashAccountForPendingMarker(account)))
+        assertFalse("La cuenta no queda en texto claro", onDisk.contains("acct-restart"))
+        assertTrue("Huella de A", onDisk.contains(mx.edu.uttt.rutitas.network.hashAccountForPendingMarker(account)))
+        assertTrue("Huella de B (B no sobrescribe A)", onDisk.contains(mx.edu.uttt.rutitas.network.hashAccountForPendingMarker(accountB)))
         assertFalse("La marca no guarda el JWT", onDisk.contains("synthetic-restart-token"))
         println("RESTART_EVIDENCE phase1 pid=${android.os.Process.myPid()} uptimeMs=${android.os.SystemClock.elapsedRealtime()}")
     }
@@ -52,7 +56,8 @@ class DeletionPendingRestartTest {
         val tokens = SecureTokenStore(context)
         try {
             println("RESTART_EVIDENCE phase2 pid=${android.os.Process.myPid()} uptimeMs=${android.os.SystemClock.elapsedRealtime()}")
-            assertTrue("La marca sobrevivio al reinicio", marker.isPending(account))
+            assertTrue("La marca de A sobrevivio al reinicio", marker.isPending(account))
+            assertTrue("La marca de B sobrevivio al reinicio", marker.isPending(accountB))
             assertEquals("El JWT sigue cifrado y legible hasta su vencimiento", "synthetic-restart-token", tokens.read())
 
             val server = MockWebServer().apply { start() }
@@ -63,11 +68,22 @@ class DeletionPendingRestartTest {
                 val request = Request.Builder().url(server.url("/api/v1/users/me")).get().build()
                 assertThrows(DeletionPendingBlockedException::class.java) { client.newCall(request).execute().close() }
                 assertEquals("Nada bloqueado salio a la red", 0, server.requestCount)
+
+                // 204 de A (clearIf) no toca la marca de B, y B sigue bloqueada.
+                assertTrue(marker.clearIf(account))
+                assertFalse(marker.isPending(account))
+                assertTrue("B conserva su marca", marker.isPending(accountB))
+                val clientB = OkHttpClient.Builder()
+                    .addInterceptor(DeletionPendingGuardInterceptor(marker) { accountB })
+                    .build()
+                assertThrows(DeletionPendingBlockedException::class.java) { clientB.newCall(request).execute().close() }
+                assertEquals(0, server.requestCount)
             } finally {
                 server.shutdown()
             }
         } finally {
             marker.clearIf(account)
+            marker.clearIf(accountB)
             tokens.clear()
         }
     }

@@ -260,6 +260,31 @@ class AccountDeletionRepositoryTest {
         assertEquals("Un solo DELETE salio a la red", 1, server.requestCount)
     }
 
+    /** Observacion de Coordinacion: A pendiente, B pendiente, regreso a A y bloqueo conservado. */
+    @Test fun twoUncertainAccountsKeepIndependentMarks() = runBlocking {
+        server.enqueue(status(503))
+        server.enqueue(status(503))
+        val repo = repository()
+        assertEquals(DeletionOutcome.Uncertain, repo.deleteImmediately(userConfirmed = true))
+        session.beginSession(BackendUserDto("acct-b", "acct-b@example.invalid", "Synthetic B", null, "USER", "2026-12-10T00:00:00Z"))
+        assertTrue("B entra sin bloqueo", !repo.pendingForCurrentAccount())
+        assertEquals(DeletionOutcome.Uncertain, repo.deleteImmediately(userConfirmed = true))
+        assertEquals(setOf("acct-a", "acct-b"), pending.pendingAccounts())
+        session.beginSession(BackendUserDto("acct-a", "acct-a@example.invalid", "Synthetic A", null, "USER", "2026-12-10T00:00:00Z"))
+        assertTrue("De regreso en A, A sigue en eliminacion por confirmar", repo.pendingForCurrentAccount())
+        assertEquals(2, server.requestCount)
+    }
+
+    /** 204 de A cierra solo la marca de A; la de B se conserva. */
+    @Test fun confirmed204OfAccountAKeepsMarkOfAccountB() = runBlocking {
+        pending.mark("acct-b")
+        pending.mark("acct-a")
+        server.enqueue(status(204))
+        assertEquals(DeletionOutcome.Deleted, repository().deleteImmediately(userConfirmed = true))
+        assertEquals(setOf("acct-b"), pending.pendingAccounts())
+        assertEquals(listOf("acct-a"), cleaned)
+    }
+
     @Test fun disabledNeverReportsPending() {
         pending.mark("acct-a")
         assertTrue(!repository(enabled = false).pendingForCurrentAccount())

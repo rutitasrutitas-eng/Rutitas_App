@@ -91,6 +91,23 @@ class DeletionPendingGuardInterceptorTest {
         assertTrue(h != hashAccountForPendingMarker("acct-b"))
     }
 
+    /** Dos cuentas pendientes: cada una se bloquea por si misma y liberar A no libera B. */
+    @Test fun twoPendingAccountsAreIndependent() {
+        marker.mark("acct-a")
+        marker.mark("acct-b")
+        current = "acct-a"
+        assertThrows(DeletionPendingBlockedException::class.java) { send(request("GET", "/api/v1/users/me")) }
+        current = "acct-b"
+        assertThrows(DeletionPendingBlockedException::class.java) { send(request("GET", "/api/v1/users/me")) }
+        marker.clearIf("acct-a")
+        current = "acct-a"
+        server.enqueue(MockResponse().setResponseCode(200))
+        assertEquals(200, send(request("GET", "/api/v1/users/me")))
+        current = "acct-b"
+        assertThrows(DeletionPendingBlockedException::class.java) { send(request("GET", "/api/v1/users/me")) }
+        assertEquals(1, server.requestCount)
+    }
+
     @Test fun pendingWithoutSessionDoesNotBlock() {
         marker.mark("acct-a")
         current = null

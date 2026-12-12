@@ -67,17 +67,19 @@ Contrato de referencia: OpenAPI DELETE-001 v0.5.3 (d534a34, SHA-256 `fddd6f24…
 
 | Situación | Android |
 |---|---|
-| 503, timeout del cliente (30 s), conexión perdida o 2xx distinto de 204 | Resultado incierto. **No** se borra el JWT: sigue cifrado con Android Keystore (`SecureTokenStore`) hasta su vencimiento original. Se guarda la marca `rutitas_deletion_pending` (solo el id de la cuenta). |
+| 503, timeout del cliente (30 s), conexión perdida o 2xx distinto de 204 | Resultado incierto. **No** se borra el JWT: sigue cifrado con Android Keystore (`SecureTokenStore`) hasta su vencimiento original. Se guarda la marca en `rutitas_deletion_pending`: **una clave por cuenta** (`pending_<huella SHA-256>`), sin el id ni el JWT en texto claro. |
 | Mientras la cuenta actual tiene la marca | `DeletionPendingGuardInterceptor` bloquea **antes de la red** toda llamada salvo `DELETE /users/me` con `X-Confirm-Account-Deletion: true` y el login o registro públicos. |
 | Reintento | Solo manual: botón «Reintentar eliminación» y la misma advertencia con confirmación explícita. Nunca automático. Un envío por confirmación. |
-| 204 | Única confirmación: limpia el token, la sesión, los datos locales de esa cuenta y la marca. |
+| 204 | Única confirmación: limpia el token, la sesión, los datos locales de esa cuenta y **solo la marca de esa cuenta** (las de otras cuentas se conservan). |
 | 401, o JWT vencido o perdido con la marca | Se cierra la sesión local y se muestra que no se puede confirmar ni reintentar desde la app. La marca se conserva: **no** se afirma el éxito. |
 | 400, 409 o 429 con la marca | La sesión, el JWT y la marca se conservan. |
 | La sesión cambió antes de enviar | La solicitud no salió; no se marca nada. |
 
+Varias cuentas (observación de Coordinación, 11-dic-2026): si la cuenta A y luego la cuenta B quedan en resultado incierto, cada una conserva su propia marca; al volver a A sigue bloqueada, y el 204 de A no borra la marca de B. Fallas de almacenamiento, siempre del lado seguro (fail-closed): si no se puede guardar la marca, se conserva en memoria y la cuenta queda bloqueada; si no se puede leer, se trata como pendiente; si no se puede borrar, la cuenta sigue bloqueada. La marca única de la versión anterior (`account_digest`) se migra al formato por cuenta.
+
 La marca y el bloqueo solo existen con `ACCOUNT_DELETION_ENABLED=true`, que sigue en `false` en todas las variantes, incluida Release.
 
-Pruebas: `AccountDeletionRepositoryTest`, `DeletionPendingGuardInterceptorTest`, `AccountDeletionViewModelTest` (locales) y `BackendAccountDeletionScreenUiTest` (dispositivo: 503 → reintento manual confirmado → 204).
+Pruebas: `AccountDeletionRepositoryTest`, `DeletionPendingGuardInterceptorTest`, `DeletionPendingMultiAccountTest`, `AccountDeletionViewModelTest` (locales) y `BackendAccountDeletionScreenUiTest` (dispositivo: 503 → reintento manual confirmado → 204).
 
 ## Pendiente (no acreditado)
 
