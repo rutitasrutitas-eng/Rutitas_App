@@ -1,5 +1,8 @@
 buildscript {
     dependencies {
+        // Resolve AGP from the root buildscript classpath so its transitive
+        // dependencies share the security constraints declared below.
+        classpath("com.android.tools.build:gradle:9.4.1")
         constraints {
             classpath("org.bouncycastle:bcprov-jdk18on:1.87") {
                 version { strictly("1.87") }
@@ -31,7 +34,6 @@ buildscript {
     }
 }
 plugins {
-    id("com.android.application") version "9.4.1" apply false
     id("org.jetbrains.kotlin.plugin.compose") version "2.4.21" apply false
     id("com.google.dagger.hilt.android") version "2.61" apply false
     id("com.google.devtools.ksp") version "2.3.15" apply false
