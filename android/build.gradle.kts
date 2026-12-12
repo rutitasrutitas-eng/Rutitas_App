@@ -17,6 +17,24 @@ buildscript {
                 because("Keep plugin classpaths on the patched Bouncy Castle release")
             }
         }
+        components {
+            withModule("com.android.tools:sdk-common") {
+                allVariants {
+                    withDependencies {
+                        // sdk-common 32.4.1's POM requests vulnerable Bouncy Castle
+                        // 1.80.2. Replace only those two stale metadata edges with
+                        // the aligned patched release so resolved graphs and SBOMs
+                        // agree; do not exclude these dependencies.
+                        removeAll {
+                            it.group == "org.bouncycastle" &&
+                                it.name in setOf("bcpkix-jdk18on", "bcprov-jdk18on")
+                        }
+                        add("org.bouncycastle:bcpkix-jdk18on:1.87")
+                        add("org.bouncycastle:bcprov-jdk18on:1.87")
+                    }
+                }
+            }
+        }
     }
     // Security updates apply only to the Gradle plugin classpath. These targeted
     // versions do not force or replace application/runtime dependencies.
