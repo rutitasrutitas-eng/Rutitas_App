@@ -114,7 +114,7 @@ class AccountDeletionRepository(
     fun pendingForCurrentAccount(): Boolean {
         if (!enabled) return false
         val account = session.user.value?.id ?: return false
-        return pending.pendingAccount() == account
+        return pending.isPending(account)
     }
 
     /**
@@ -164,7 +164,7 @@ class AccountDeletionRepository(
                 400 -> DeletionOutcome.InvalidConfirmation
                 401 -> {
                     endLocalSession(binding)
-                    if (wasPending || pending.pendingAccount() == binding.accountId) DeletionOutcome.UncertainSessionEnded
+                    if (wasPending || pending.isPending(binding.accountId)) DeletionOutcome.UncertainSessionEnded
                     else DeletionOutcome.SessionInvalid
                 }
                 409 -> DeletionOutcome.Conflict

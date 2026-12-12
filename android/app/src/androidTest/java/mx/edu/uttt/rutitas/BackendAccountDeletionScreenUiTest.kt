@@ -229,7 +229,7 @@ class BackendAccountDeletionScreenUiTest {
         // Opcion A: sin 204 no se afirma el borrado; se conserva la sesion y el JWT cifrado.
         assertEquals("acct-delete", session.user.value?.id)
         assertEquals("synthetic-delete-token", tokenStore.read())
-        assertEquals("acct-delete", pending.pendingAccount())
+        assertTrue(pending.isPending("acct-delete"))
         assertTrue(clearedIntents.isEmpty())
         assertTrue(cameraTemp.exists())
         compose.onNodeWithText(AccountDeletionMessages.UNCERTAIN).assertExists()
@@ -250,7 +250,7 @@ class BackendAccountDeletionScreenUiTest {
         }
         assertNull(session.user.value)
         assertNull(tokenStore.read())
-        assertNull(pending.pendingAccount())
+        assertFalse(pending.isPending("acct-delete"))
         assertEquals(listOf("acct-delete"), clearedIntents.toList())
         compose.onNodeWithText(AccountDeletionMessages.DELETED).assertExists()
     }

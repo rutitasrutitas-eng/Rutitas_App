@@ -40,7 +40,8 @@ class DeletionPendingRestartTest {
         // commit() es sincrono: la marca ya esta en disco antes de terminar el proceso.
         assertTrue(prefsFile().exists())
         val onDisk = prefsFile().readText()
-        assertTrue(onDisk.contains(account))
+        assertFalse("La cuenta no queda en texto claro", onDisk.contains(account))
+        assertTrue("Solo queda la huella", onDisk.contains(mx.edu.uttt.rutitas.network.hashAccountForPendingMarker(account)))
         assertFalse("La marca no guarda el JWT", onDisk.contains("synthetic-restart-token"))
         println("RESTART_EVIDENCE phase1 pid=${android.os.Process.myPid()} uptimeMs=${android.os.SystemClock.elapsedRealtime()}")
     }
@@ -51,7 +52,7 @@ class DeletionPendingRestartTest {
         val tokens = SecureTokenStore(context)
         try {
             println("RESTART_EVIDENCE phase2 pid=${android.os.Process.myPid()} uptimeMs=${android.os.SystemClock.elapsedRealtime()}")
-            assertEquals("La marca sobrevivio al reinicio", account, marker.pendingAccount())
+            assertTrue("La marca sobrevivio al reinicio", marker.isPending(account))
             assertEquals("El JWT sigue cifrado y legible hasta su vencimiento", "synthetic-restart-token", tokens.read())
 
             val server = MockWebServer().apply { start() }

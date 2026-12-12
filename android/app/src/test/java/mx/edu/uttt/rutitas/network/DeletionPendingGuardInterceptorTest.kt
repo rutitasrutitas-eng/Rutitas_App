@@ -8,6 +8,7 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -78,6 +79,16 @@ class DeletionPendingGuardInterceptorTest {
         current = "acct-a"
         assertThrows(DeletionPendingBlockedException::class.java) { send(request("GET", "/api/v1/users/me")) }
         assertEquals(0, server.requestCount)
+    }
+
+    /** CodeQL cleartext-storage: la marca guarda solo una huella, nunca el id de la cuenta. */
+    @Test fun accountHashIsStableNonReversibleAndPerAccount() {
+        val h = hashAccountForPendingMarker("acct-a")
+        assertEquals(64, h.length)
+        assertTrue(h.all { it in '0'..'9' || it in 'a'..'f' })
+        assertTrue(!h.contains("acct"))
+        assertEquals(h, hashAccountForPendingMarker("acct-a"))
+        assertTrue(h != hashAccountForPendingMarker("acct-b"))
     }
 
     @Test fun pendingWithoutSessionDoesNotBlock() {
